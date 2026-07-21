@@ -1,0 +1,13 @@
+-- AlterEnum
+ALTER TYPE "TimelineEventType" ADD VALUE 'TRANSCRIPTION_STARTED';
+ALTER TYPE "TimelineEventType" ADD VALUE 'TRANSCRIPTION_COMPLETED';
+ALTER TYPE "TimelineEventType" ADD VALUE 'VERIFICATION_QUEUED';
+ALTER TYPE "TimelineEventType" ADD VALUE 'VERIFICATION_FAILED';
+
+-- CreateEnum
+CREATE TYPE "ProcessingStatus" AS ENUM ('IDLE', 'QUEUED', 'TRANSCRIBING', 'VERIFYING', 'COMPLETED', 'FAILED');
+
+-- AlterTable
+ALTER TABLE "session" ADD COLUMN "processing_status" "ProcessingStatus" NOT NULL DEFAULT 'IDLE',
+ADD COLUMN "processing_progress" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "processing_error" TEXT;

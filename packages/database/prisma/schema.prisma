@@ -1,0 +1,279 @@
+// This is the Evident Prisma schema.
+// It is derived from the Domain Model (EVD-DOM-001) and Database Design (EVD-DB-001).
+//
+// Rules:
+// - All primary keys use @id @default(cuid()) — CUID2 for distributed safety
+// - Every business table has createdAt, updatedAt
+// - Business entities use deletedAt for soft deletes
+// - Referential integrity is enforced at the database level
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Theme {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+enum Language {
+  EN
+}
+
+enum AIProvider {
+  OPENAI
+  GEMINI
+}
+
+enum SessionType {
+  LIVE
+  VIDEO
+  PODCAST
+  TRANSCRIPT
+}
+
+enum SessionStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  FAILED
+  ARCHIVED
+}
+
+enum ProcessingStatus {
+  IDLE
+  QUEUED
+  TRANSCRIBING
+  VERIFYING
+  COMPLETED
+  FAILED
+}
+
+enum TimelineEventType {
+  SESSION_CREATED
+  SESSION_UPDATED
+  STATUS_CHANGED
+  MEDIA_REGISTERED
+  TRANSCRIPT_ADDED
+  MEDIA_UPLOADED
+  MEDIA_REMOVED
+  CLAIMS_DETECTED
+  VERIFICATION_STARTED
+  VERIFICATION_COMPLETED
+  TRANSCRIPTION_STARTED
+  TRANSCRIPTION_COMPLETED
+  VERIFICATION_QUEUED
+  VERIFICATION_FAILED
+}
+
+enum MediaType {
+  AUDIO
+  VIDEO
+  DOCUMENT
+}
+
+enum VerificationVerdict {
+  TRUE
+  MOSTLY_TRUE
+  PARTLY_TRUE
+  MISLEADING
+  FALSE
+  NOT_ENOUGH_EVIDENCE
+}
+
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  displayName String?   @map("display_name")
+  avatarUrl   String?   @map("avatar_url")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  settings       UserSettings?
+  privacyProfile PrivacyProfile?
+  sessions       Session[]
+
+  @@map("user")
+}
+
+model UserSettings {
+  id                   String     @id @default(cuid())
+  userId               String     @unique @map("user_id")
+  language             Language   @default(EN)
+  theme                Theme      @default(SYSTEM)
+  defaultAIProvider    AIProvider @default(OPENAI) @map("default_ai_provider")
+  notificationsEnabled Boolean    @default(true) @map("notifications_enabled")
+  timeZone             String     @default("UTC") @map("time_zone")
+  createdAt            DateTime   @default(now()) @map("created_at")
+  updatedAt            DateTime   @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model PrivacyProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique @map("user_id")
+  saveRecordings   Boolean  @default(false) @map("save_recordings")
+  saveTranscripts  Boolean  @default(true) @map("save_transcripts")
+  analyticsConsent Boolean  @default(false) @map("analytics_consent")
+  retentionDays    Int      @default(30) @map("retention_days")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("privacy_profile")
+}
+
+// ─── Session Domain ───────────────────────────────────────────────────────────
+
+/// Represents one verification session owned by a user.
+/// All analysis modes (Live, Video, Podcast, Transcript) are represented as Sessions.
+model Session {
+  id                 String           @id @default(cuid())
+  userId             String           @map("user_id")
+  title              String
+  description        String?          @db.Text
+  sessionType        SessionType      @map("session_type")
+  status             SessionStatus    @default(DRAFT)
+  processingStatus   ProcessingStatus @default(IDLE) @map("processing_status")
+  processingProgress Int              @default(0) @map("processing_progress")
+  processingError    String?          @db.Text @map("processing_error")
+  startedAt          DateTime?        @map("started_at")
+  completedAt        DateTime?        @map("completed_at")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+  deletedAt          DateTime?        @map("deleted_at")
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timelineEvents TimelineEntry[]
+  mediaFiles     MediaFile[]
+  transcript     Transcript?
+  claims         Claim[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("session")
+}
+
+/// Metadata-only record for uploaded or recorded media.
+/// Binary files are stored in Object Storage; only metadata is persisted here.
+model MediaFile {
+  id              String    @id @default(cuid())
+  sessionId       String    @map("session_id")
+  filename        String
+  mimeType        String    @map("mime_type")
+  mediaType       MediaType @map("media_type")
+  sizeBytes       Int       @default(0) @map("size_bytes")
+  durationSeconds Int       @default(0) @map("duration_seconds")
+  storageKey      String    @map("storage_key")
+  uploadedAt      DateTime  @default(now()) @map("uploaded_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("media_file")
+}
+
+/// The text transcript associated with a session.
+/// A session can have at most one transcript. Use upsert to update.
+model Transcript {
+  id        String   @id @default(cuid())
+  sessionId String   @unique @map("session_id")
+  content   String   @db.Text
+  language  String?  @default("en")
+  wordCount Int      @default(0) @map("word_count")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  claims  Claim[]
+
+  @@map("transcript")
+}
+
+/// A chronological event in a session's timeline.
+/// Entries are managed exclusively by SessionService — never written directly by clients.
+model TimelineEntry {
+  id        String            @id @default(cuid())
+  sessionId String            @map("session_id")
+  timestamp DateTime          @default(now())
+  eventType TimelineEventType @map("event_type")
+  message   String            @db.Text
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([timestamp])
+  @@map("timeline_entry")
+}
+
+// ─── Verification Domain (Sprint 5) ──────────────────────────────────────────
+
+/// A factual claim detected in a transcript.
+model Claim {
+  id           String   @id @default(cuid())
+  sessionId    String   @map("session_id")
+  transcriptId String   @map("transcript_id")
+  text         String   @db.Text
+  position     Int
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  session      Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  transcript   Transcript    @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  verification Verification?
+
+  @@index([sessionId])
+  @@index([transcriptId])
+  @@map("claim")
+}
+
+/// AI evaluation result for a claim.
+model Verification {
+  id          String              @id @default(cuid())
+  claimId     String              @unique @map("claim_id")
+  verdict     VerificationVerdict
+  confidence  Int
+  explanation String              @db.Text
+  createdAt   DateTime            @default(now()) @map("created_at")
+
+  claim    Claim      @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  evidence Evidence[]
+
+  @@map("verification")
+}
+
+/// Supporting evidence cited for a verification.
+model Evidence {
+  id             String   @id @default(cuid())
+  verificationId String   @map("verification_id")
+  title          String
+  url            String   @db.Text
+  publisher      String
+  snippet        String   @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  verification Verification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+
+  @@index([verificationId])
+  @@map("evidence")
+}
+
+// ─── Health Check ─────────────────────────────────────────────────────────────
+model HealthCheck {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  @@map("health_check")
+}

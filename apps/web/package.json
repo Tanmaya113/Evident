@@ -1,0 +1,47 @@
+{
+  "name": "@evident/web",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Evident Web Client — Next.js App Router",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint src --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage --passWithNoTests",
+    "test:e2e": "playwright test",
+    "clean": "rm -rf .next out"
+  },
+  "dependencies": {
+    "@evident/config": "workspace:*",
+    "@evident/shared": "workspace:*",
+    "@evident/ui": "workspace:*",
+    "next": "15.3.4",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@evident/eslint-config": "workspace:*",
+    "@evident/typescript-config": "workspace:*",
+    "@playwright/test": "^1.49.1",
+    "@tailwindcss/postcss": "^4.1.11",
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@vitest/coverage-v8": "^2.1.8",
+    "eslint": "^9.18.0",
+    "eslint-config-next": "15.3.4",
+    "jsdom": "^26.0.0",
+    "tailwindcss": "^4.1.11",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}
