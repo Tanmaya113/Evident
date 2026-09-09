@@ -128,7 +128,7 @@ export enum Theme {
  * Shared Language options.
  */
 export enum Language {
-  EN = 'en',
+  EN = 'EN',
 }
 
 /**
