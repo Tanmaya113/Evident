@@ -1,0 +1,32 @@
+# One-shot migration runner — builds the API workspace, runs
+# `prisma migrate deploy`, creates the MinIO bucket if needed, then exits.
+# Used by docker-compose.prod.yml as a startup gate for the api service.
+
+FROM node:22-alpine AS base
+RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* .npmrc* ./
+COPY apps/api/package.json ./apps/api/
+COPY packages/config/package.json ./packages/config/
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/database/package.json ./packages/database/
+COPY packages/typescript-config/package.json ./packages/typescript-config/
+COPY packages/eslint-config/package.json ./packages/eslint-config/
+
+RUN pnpm install --frozen-lockfile
+
+FROM base AS runner
+WORKDIR /app
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+RUN pnpm --filter @evident/database db:generate
+
+# Run migrations against the postgres service, then create the storage bucket.
+COPY --chown=node:node docker-entrypoint-migrate.sh /usr/local/bin/docker-entrypoint-migrate.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint-migrate.sh
+
+CMD ["/usr/local/bin/docker-entrypoint-migrate.sh"]

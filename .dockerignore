@@ -1,0 +1,17 @@
+# Files that break or bloat Docker builds
+.git
+.github
+.husky
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/storage-data
+**/test-results
+**/playwright-report
+*.md
+!README.md
+.env
+.env.*
+!.env.example
+docker-compose*.yml
