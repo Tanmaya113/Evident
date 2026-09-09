@@ -12,6 +12,15 @@ export const environmentSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   STORAGE_PROVIDER: z.enum(['LOCAL', 'S3']).default('LOCAL'),
   STORAGE_LOCAL_DIR: z.string().default('./storage-data'),
+  STORAGE_S3_BUCKET: z.string().optional(),
+  STORAGE_S3_REGION: z.string().optional().default('us-east-1'),
+  STORAGE_S3_ENDPOINT: z.string().optional(),
+  STORAGE_S3_ACCESS_KEY: z.string().optional(),
+  STORAGE_S3_SECRET_KEY: z.string().optional(),
+  STORAGE_S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false'),
   REDIS_HOST: z.string().optional(),
   REDIS_PORT: z.coerce.number().optional(),
   REDIS_URL: z.string().optional(),

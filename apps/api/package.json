@@ -19,6 +19,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1128.0",
     "@evident/config": "workspace:*",
     "@evident/database": "workspace:*",
     "@evident/shared": "workspace:*",

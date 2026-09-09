@@ -42,6 +42,34 @@ services:
     networks:
       - evident_network
 
+  # ─── MinIO (S3-compatible object storage for dev) ───────────────────────────
+  # Used when STORAGE_PROVIDER=S3 in .env. Create the bucket once with:
+  #   docker compose exec minio mc alias set local http://localhost:9000 minioadmin minioadmin
+  #   docker compose exec minio mc mb local/evident-media
+  minio:
+    image: minio/minio:latest
+    container_name: evident_minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - '9000:9000' # S3 API
+      - '9001:9001' # Web console
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - evident_network
+    profiles:
+      - tools
+
   # ─── Redis Commander (Dev UI) ──────────────────────────────────────────────
   redis-commander:
     image: rediscommander/redis-commander:latest
@@ -63,6 +91,8 @@ volumes:
   postgres_data:
     driver: local
   redis_data:
+    driver: local
+  minio_data:
     driver: local
 
 networks:

@@ -9,7 +9,7 @@ import { MediaFile, MediaType } from '@evident/database';
 import { TimelineEventType, SessionStatus } from '@evident/shared';
 
 import { SessionService } from '../session/session.service';
-import { StorageProvider } from '../storage/storage.service';
+import { StorageProvider } from '../storage/storage.types';
 import { JobQueueService } from '../queue/job-queue.service';
 
 import { MediaRepository } from './media.repository';

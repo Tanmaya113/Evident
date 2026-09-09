@@ -1,13 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { prisma } from '@evident/database';
 import { ProcessingStatus, TimelineEventType } from '@evident/shared';
-import { Inject } from '@nestjs/common';
 
 import { SpeechService } from '../speech/speech.service';
 import { TranscriptService } from '../transcript/transcript.service';
 import { VerificationService } from '../verification/verification.service';
 import { SessionService } from '../session/session.service';
-import { StorageProvider } from '../storage/storage.service';
+import { StorageProvider } from '../storage/storage.types';
 import {
   TranscriptionJobData,
   VerificationJobData,
@@ -48,26 +51,40 @@ export class ProcessingOrchestratorService {
       'Audio/Video transcription started.',
     );
 
-    // 2. Resolve media file storage path
-    const localFilePath = this.storage.getFilePath(storageKey);
+    // 2. Read media bytes from the configured storage backend
+    const fileBuffer = await this.storage.download(storageKey);
 
-    // 3. Transcribe speech using active SpeechProvider
-    const result = await this.speechService.transcribe(
-      mediaFileId,
-      localFilePath,
+    // 3. Transcribe speech using the active SpeechProvider. The buffer is
+    //    materialised to a temp file so providers that need a real path (OpenAI
+    //    SDK stream, Gemini fs read) work identically across local-disk and
+    //    object-storage backends.
+    const tempDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'evident-transcribe-'),
     );
+    const tempFilePath = path.join(tempDir, path.basename(storageKey));
+    try {
+      await fs.writeFile(tempFilePath, fileBuffer);
+      const result = await this.speechService.transcribe(
+        mediaFileId,
+        tempFilePath,
+      );
 
-    // 4. Save transcript
-    await this.transcriptService.upsertTranscript(sessionId, userId, {
-      content: result.content,
-      language: result.language,
-    });
+      // 4. Save transcript
+      await this.transcriptService.upsertTranscript(sessionId, userId, {
+        content: result.content,
+        language: result.language,
+      });
 
-    await this.sessionService.addTimelineEntry(
-      sessionId,
-      TimelineEventType.TRANSCRIPTION_COMPLETED,
-      `Transcription completed (${result.content.split(/\s+/).length} words).`,
-    );
+      await this.sessionService.addTimelineEntry(
+        sessionId,
+        TimelineEventType.TRANSCRIPTION_COMPLETED,
+        `Transcription completed (${result.content.split(/\s+/).length} words).`,
+      );
+    } finally {
+      await fs
+        .rm(tempDir, { recursive: true, force: true })
+        .catch(() => undefined);
+    }
 
     // 5. Automatically proceed to verification
     await this.processVerification({ sessionId, userId });
