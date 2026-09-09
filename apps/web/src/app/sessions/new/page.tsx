@@ -14,6 +14,9 @@ interface SessionTypeOption {
   description: string;
 }
 
+/** Session types whose backend pipeline is not implemented yet. */
+const COMING_SOON_TYPES: SessionType[] = [SessionType.LIVE];
+
 const SESSION_TYPES: SessionTypeOption[] = [
   {
     type: SessionType.LIVE,
@@ -132,31 +135,57 @@ export default function NewSessionPage() {
                 Session Type <span className="text-red-400">*</span>
               </legend>
               <div className="grid grid-cols-2 gap-3">
-                {SESSION_TYPES.map((opt) => (
-                  <button
-                    key={opt.type}
-                    type="button"
-                    onClick={() => setSelectedType(opt.type)}
-                    className={`p-4 rounded-2xl border text-left transition-all group relative ${
-                      selectedType === opt.type
-                        ? 'border-violet-500 bg-violet-600/10 shadow-lg shadow-violet-500/10'
-                        : 'border-slate-700/80 bg-slate-900 hover:border-slate-600 hover:bg-slate-800/60'
-                    }`}
-                  >
-                    {selectedType === opt.type && (
-                      <span className="absolute top-3 right-3 text-xs text-violet-400">✓</span>
-                    )}
-                    <div className="text-2xl mb-2">{opt.icon}</div>
-                    <p
-                      className={`text-sm font-semibold mb-1 ${selectedType === opt.type ? 'text-violet-200' : 'text-slate-200'}`}
+                {SESSION_TYPES.map((opt) => {
+                  const isComingSoon = COMING_SOON_TYPES.includes(opt.type);
+                  return (
+                    <button
+                      key={opt.type}
+                      type="button"
+                      disabled={isComingSoon}
+                      onClick={() => {
+                        if (!isComingSoon) setSelectedType(opt.type);
+                      }}
+                      className={`p-4 rounded-2xl border text-left transition-all group relative ${
+                        isComingSoon
+                          ? 'border-slate-800 bg-slate-900/50 opacity-60 cursor-not-allowed'
+                          : selectedType === opt.type
+                            ? 'border-violet-500 bg-violet-600/10 shadow-lg shadow-violet-500/10'
+                            : 'border-slate-700/80 bg-slate-900 hover:border-slate-600 hover:bg-slate-800/60'
+                      }`}
                     >
-                      {opt.label}
-                    </p>
-                    <p className="text-xs text-slate-500 group-hover:text-slate-400 transition-colors leading-relaxed">
-                      {opt.description}
-                    </p>
-                  </button>
-                ))}
+                      {isComingSoon ? (
+                        <span className="absolute top-3 right-3 rounded-full bg-slate-800 border border-slate-700 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Coming soon
+                        </span>
+                      ) : (
+                        selectedType === opt.type && (
+                          <span className="absolute top-3 right-3 text-xs text-violet-400">✓</span>
+                        )
+                      )}
+                      <div className="text-2xl mb-2 grayscale">{opt.icon}</div>
+                      <p
+                        className={`text-sm font-semibold mb-1 ${
+                          isComingSoon
+                            ? 'text-slate-500'
+                            : selectedType === opt.type
+                              ? 'text-violet-200'
+                              : 'text-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </p>
+                      <p
+                        className={`text-xs leading-relaxed ${
+                          isComingSoon
+                            ? 'text-slate-600'
+                            : 'text-slate-500 group-hover:text-slate-400 transition-colors'
+                        }`}
+                      >
+                        {opt.description}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </fieldset>
 
