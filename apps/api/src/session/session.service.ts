@@ -78,6 +78,18 @@ export class SessionService {
   }
 
   /**
+   * Return a single session WITHOUT an ownership check.
+   * Internal use only (e.g. report sharing resolves a session from a share
+   * token before any user context exists). Callers must enforce their own
+   * access control before exposing session data.
+   */
+  async getSessionById(
+    sessionId: string,
+  ): Promise<SessionWithRelations | null> {
+    return this.sessionRepository.findById(sessionId);
+  }
+
+  /**
    * Update a session's title/description and/or status.
    * Status changes must follow the approved state machine.
    * Automatically appends SESSION_UPDATED or STATUS_CHANGED timeline entries.

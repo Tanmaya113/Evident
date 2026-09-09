@@ -6,6 +6,8 @@ import {
   MediaFileDto,
   PrivacyProfileDto,
   SessionDto,
+  SessionReportDto,
+  ShareInfoDto,
   TimelineEntryDto,
   TranscriptDto,
   UpdatePrivacyProfileDto,
@@ -148,4 +150,23 @@ export const api = {
   /** Retrieve verification and evidence details for a claim */
   getClaimVerification: (claimId: string) =>
     fetchJson<VerificationDto>(`/claims/${claimId}/verification`),
+
+  // ─── Reports (Sprint 7) ─────────────────────────────────────────────────────
+  /** Retrieve the structured verification report for a session */
+  getReport: (sessionId: string) => fetchJson<SessionReportDto>(`/sessions/${sessionId}/report`),
+  /** Create (or fetch the existing) public share link for a session report */
+  createReportShare: (sessionId: string) =>
+    fetchJson<ShareInfoDto>(`/sessions/${sessionId}/report/share`, {
+      method: 'POST',
+    }),
+  /** Fetch current share link info for a session report (null if not shared) */
+  getReportShare: (sessionId: string) =>
+    fetchJson<ShareInfoDto | null>(`/sessions/${sessionId}/report/share`),
+  /** Revoke the public share link for a session report */
+  revokeReportShare: (sessionId: string) =>
+    fetch(`${API_BASE_URL}/api/v1/sessions/${sessionId}/report/share`, {
+      method: 'DELETE',
+    }),
+  /** Fetch a shared report via its public token (no auth) */
+  getSharedReport: (token: string) => fetchJson<SessionReportDto>(`/reports/${token}`),
 };

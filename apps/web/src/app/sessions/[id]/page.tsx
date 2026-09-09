@@ -17,6 +17,8 @@ import {
 
 import { api } from '../../../lib/api';
 
+import ReportPanel from './report-panel';
+
 interface Props {
   params: Promise<{ id: string }>;
 }
@@ -800,6 +802,9 @@ export default function SessionDetailPage({ params }: Props) {
                 </div>
               )}
             </div>
+
+            {/* ── Report Panel ─────────────────────────────────────────────── */}
+            <ReportPanel sessionId={id} archived={isArchived} />
 
             {/* ── Media Panel ──────────────────────────────────────────────── */}
             <div className="bg-slate-900 border border-slate-800/80 rounded-3xl p-6 shadow-xl space-y-4">

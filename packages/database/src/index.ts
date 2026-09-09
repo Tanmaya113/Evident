@@ -12,6 +12,7 @@ export type {
   Claim,
   Verification,
   Evidence,
+  SessionShare,
 } from '@prisma/client';
 export {
   MediaType,

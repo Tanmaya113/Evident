@@ -87,6 +87,12 @@ enum VerificationVerdict {
   NOT_ENOUGH_EVIDENCE
 }
 
+/// Determines who may read a shared session report.
+enum ShareVisibility {
+  OWNER
+  ANYONE
+}
+
 model User {
   id          String    @id @default(cuid())
   email       String    @unique
@@ -159,6 +165,7 @@ model Session {
   mediaFiles     MediaFile[]
   transcript     Transcript?
   claims         Claim[]
+  share          SessionShare?
 
   @@index([userId])
   @@index([status])
@@ -268,6 +275,25 @@ model Evidence {
 
   @@index([verificationId])
   @@map("evidence")
+}
+
+// ─── Report Sharing ────────────────────────────────────────────────────────────
+
+/// Share settings for a session's verification report.
+/// One per session; the share token is an unguessable random string used in
+/// public report URLs. Revocation = deleting the row (token stops resolving).
+model SessionShare {
+  id        String         @id @default(cuid())
+  sessionId String         @unique @map("session_id")
+  token     String         @unique
+  visibility ShareVisibility @default(ANYONE)
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("session_share")
 }
 
 // ─── Health Check ─────────────────────────────────────────────────────────────

@@ -276,6 +276,38 @@ export const updatePrivacyProfileSchema = z.object({
 
 export type UpdatePrivacyProfileDto = z.infer<typeof updatePrivacyProfileSchema>;
 
+// ─── Report DTOs ─────────────────────────────────────────────────────────────
+
+export type VerdictCounts = Record<VerificationVerdict, number>;
+
+export interface SessionReportDto {
+  session: {
+    id: string;
+    title: string;
+    description: string | null;
+    sessionType: string;
+    status: string;
+    createdAt: string;
+    completedAt: string | null;
+  };
+  generatedAt: string;
+  summary: {
+    totalClaims: number;
+    verifiedClaims: number;
+    verdictCounts: VerdictCounts;
+    averageConfidence: number | null;
+    overallVerdict: VerificationVerdict | null;
+  };
+  claims: ClaimWithVerificationDto[];
+}
+
+export interface ShareInfoDto {
+  shareId: string;
+  url: string;
+  visibility: 'OWNER' | 'ANYONE';
+  createdAt: string;
+}
+
 // ─── Re-export enums for convenience ──────────────────────────────────────────
 
 export {

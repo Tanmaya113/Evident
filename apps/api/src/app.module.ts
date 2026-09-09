@@ -16,6 +16,7 @@ import { VerificationModule } from './verification/verification.module';
 import { SpeechModule } from './speech/speech.module';
 import { JobQueueModule } from './queue/job-queue.module';
 import { OrchestratorModule } from './orchestrator/orchestrator.module';
+import { ReportModule } from './report/report.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { validateEnvironment } from './common/config/env.validation';
@@ -60,6 +61,9 @@ import { validateEnvironment } from './common/config/env.validation';
     SpeechModule,
     JobQueueModule,
     OrchestratorModule,
+
+    // Structured Reports & Sharing (Sprint 7)
+    ReportModule,
   ],
   providers: [
     {
