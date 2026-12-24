@@ -1,10 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { MediaType } from '@evident/shared';
 
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 import { MediaController } from './media.controller';
-import { MediaService } from './media.service';
+import { looksLikeMedia, MediaService } from './media.service';
 
 const mockUser = { id: 'usr_dev', email: 'developer@evident.local' };
 
@@ -34,7 +34,7 @@ describe('MediaController', () => {
       controllers: [MediaController],
       providers: [{ provide: MediaService, useValue: mockMediaService }],
     })
-      .overrideGuard(DevUserGuard)
+      .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })
       .compile();
 
@@ -119,6 +119,15 @@ describe('MediaService (file validation helpers)', () => {
     const idx = filename.lastIndexOf('.');
     return idx >= 0 ? filename.slice(idx).toLowerCase() : '';
   };
+
+  it('recognises files by their content, not their name', () => {
+    const mp4 = Buffer.from('\0\0\0\x18ftypmp42', 'latin1');
+    expect(looksLikeMedia('.mp4', mp4)).toBe(true);
+    expect(looksLikeMedia('.mp3', Buffer.from('ID3\x03'))).toBe(true);
+    expect(looksLikeMedia('.mp3', Buffer.from('just some text'))).toBe(false);
+    expect(looksLikeMedia('.wav', Buffer.from('RIFF____AVI '))).toBe(false);
+    expect(looksLikeMedia('.wav', Buffer.from('RIFF____WAVE'))).toBe(true);
+  });
 
   it('extracts extension correctly from filename', () => {
     expect(getExtension('interview.mp3')).toBe('.mp3');

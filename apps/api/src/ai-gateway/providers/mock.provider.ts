@@ -4,8 +4,73 @@ import { VerificationVerdict } from '@evident/shared';
 import {
   AiProvider,
   ClaimResult,
+  EvidenceItem,
   VerificationResult,
 } from '../interfaces/ai-provider.interface';
+
+/** Marks every verdict that did not come from a real AI check. */
+const DEMO_ANSWER = 'Demo answer: ';
+
+/** Whether an explanation was written by this provider. */
+export function isDemoExplanation(explanation: string): boolean {
+  return /^Demo (answer|mode):/.test(explanation);
+}
+
+/** Lower case, without punctuation, spacing differences or a leading "the". */
+function normalize(claim: string): string {
+  return claim
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}%°]+/gu, ' ')
+    .trim()
+    .replace(/^the /, '');
+}
+
+/**
+ * The only sentences that get a canned verdict. Matching on words inside a
+ * claim would also "confirm" its opposite ("Tokyo is not the capital…").
+ */
+const EXAMPLES = new Set(
+  [
+    'The Constitution of India came into force on 26 January 1950',
+    'Narendra Modi became Prime Minister in 2014',
+    'Narendra Modi became Prime Minister of India in 2014',
+    'Water boils at 100°C at sea level',
+    'Water boils at 100 degrees Celsius at sea level',
+    'Antarctica is the largest desert',
+    'Antarctica is the largest desert in the world',
+    'The President of India appoints the Chief Justice of India',
+    'DNA carries genetic information',
+    'DNA contains genetic information',
+    'The Earth revolves around the Sun',
+    'Mount Everest is the tallest mountain on Earth',
+    'Mount Everest is the tallest mountain in the world',
+    'The Amazon River flows through Brazil',
+    'Tokyo is the capital of Japan',
+    'The Reserve Bank of India issues currency',
+    'Bitcoin was launched in 2009',
+    'Bitcoin was created in 2009',
+    'Inflation measures changes in prices',
+    'TypeScript is a superset of JavaScript',
+    'Linux is open source',
+    'Linux is open-source software',
+    'PostgreSQL is a relational database',
+    'The Sun revolves around the Earth',
+    'India is located in Europe',
+    'India is in Europe',
+    'Water freezes at 50°C',
+    'Albert Einstein invented the telephone',
+    'Vaccines cause autism',
+    'Python was created by Elon Musk',
+    'The Pacific Ocean is the smallest ocean',
+    'Humans only use 10% of their brains',
+    'Lightning never strikes the same place twice',
+    'Coffee completely dehydrates you',
+    'The Great Wall of China is visible from space',
+    'Vitamin C prevents the common cold',
+    'The Sahara is the largest desert',
+    'AI will replace every software engineer in the next few years',
+  ].map(normalize),
+);
 
 @Injectable()
 export class MockProvider implements AiProvider {
@@ -21,7 +86,8 @@ export class MockProvider implements AiProvider {
     const rawSentences = transcript
       .split(/(?<=[.!?])\s+|\n+/)
       .map((s) => s.trim())
-      .filter((s) => s.length > 5);
+      // Notes in brackets, such as the sample transcript's, are not speech
+      .filter((s) => s.length > 5 && !s.startsWith('['));
 
     if (rawSentences.length === 0) {
       return [
@@ -38,14 +104,34 @@ export class MockProvider implements AiProvider {
     }));
   }
 
-  /**
-   * Deterministically verify a factual claim with realistic, evidence-based verdicts.
-   * Maps known factual statements to accurate verdicts, claim-specific explanations, and real citations.
-   */
-  async verifyClaim(claim: string): Promise<VerificationResult> {
+  /** Canned verdict for an example sentence; anything else is not judged. */
+  async verifyClaim(
+    claim: string,
+    sources: EvidenceItem[] = [],
+  ): Promise<VerificationResult> {
     await Promise.resolve();
-    const lower = claim.toLowerCase();
+    const example = EXAMPLES.has(normalize(claim))
+      ? this.exampleVerdict(claim.toLowerCase())
+      : null;
+    if (example) {
+      return { ...example, explanation: DEMO_ANSWER + example.explanation };
+    }
 
+    // Without an AI provider nothing can weigh the evidence, so say so and
+    // hand over whatever the search found instead of guessing a verdict.
+    return {
+      verdict: VerificationVerdict.NOT_ENOUGH_EVIDENCE,
+      confidence: 0,
+      explanation:
+        'Demo mode: no AI provider is configured, so this claim was not judged.' +
+        (sources.length > 0
+          ? ' The passages below were found by searching for it.'
+          : ''),
+      evidence: sources,
+    };
+  }
+
+  private exampleVerdict(lower: string): VerificationResult | null {
     // ── 1. OBJECTIVELY TRUE CLAIMS ──────────────────────────────────────────
     if (
       lower.includes('constitution of india') &&
@@ -631,33 +717,6 @@ export class MockProvider implements AiProvider {
       };
     }
 
-    // ── 6. FALLBACK FOR UNKNOWN CLAIMS (NEVER DEFAULT TO TRUE!) ───────────
-    if (
-      lower.includes('false') ||
-      lower.includes('incorrect') ||
-      lower.includes('fake')
-    ) {
-      return {
-        verdict: VerificationVerdict.FALSE,
-        confidence: 90,
-        explanation: `Analysis indicates that the statement "${claim}" is factually incorrect or unsupported by reliable primary sources.`,
-        evidence: [
-          {
-            title: 'Fact Checking Archive',
-            publisher: 'Verified Fact Network',
-            url: 'https://evident.local/fact-check/false',
-            snippet: `Primary source investigation contradicts statement: "${claim}".`,
-          },
-        ],
-      };
-    }
-
-    // If completely unknown, return NOT_ENOUGH_EVIDENCE (NEVER TRUE!)
-    return {
-      verdict: VerificationVerdict.NOT_ENOUGH_EVIDENCE,
-      confidence: 35,
-      explanation: `Insufficient authoritative evidence was found to definitively confirm or disprove the claim: "${claim}".`,
-      evidence: [],
-    };
+    return null;
   }
 }

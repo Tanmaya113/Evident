@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsEnum,
   IsNotEmpty,
@@ -13,6 +14,11 @@ import {
   SessionStatus,
 } from '@evident/shared';
 
+const Trim = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  );
+
 export class CreateSessionDto implements ICreateSessionDto {
   @ApiProperty({
     description: 'Human-readable title for the session',
@@ -20,6 +26,7 @@ export class CreateSessionDto implements ICreateSessionDto {
     maxLength: 255,
     example: 'Presidential Debate 2026 Analysis',
   })
+  @Trim()
   @IsNotEmpty()
   @IsString()
   @MaxLength(255)
@@ -51,6 +58,8 @@ export class UpdateSessionDto implements IUpdateSessionDto {
     maxLength: 255,
   })
   @IsOptional()
+  @Trim()
+  @IsNotEmpty()
   @IsString()
   @MaxLength(255)
   title?: string;
@@ -67,7 +76,7 @@ export class UpdateSessionDto implements IUpdateSessionDto {
 
   @ApiPropertyOptional({
     description:
-      'Target status transition. Only valid transitions are accepted: DRAFT→ACTIVE, ACTIVE→COMPLETED, ACTIVE→FAILED, COMPLETED→ARCHIVED.',
+      'Target status transition. Only valid transitions are accepted: DRAFT→ACTIVE, ACTIVE→COMPLETED|FAILED, COMPLETED|FAILED→ARCHIVED, ARCHIVED→COMPLETED.',
     enum: SessionStatus,
   })
   @IsOptional()

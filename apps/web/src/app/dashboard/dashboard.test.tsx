@@ -1,120 +1,96 @@
-import '@testing-library/jest-dom';
-
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { SessionDto, SessionStatus, SessionType, UserDto } from '@evident/shared';
+import userEvent from '@testing-library/user-event';
+import { SessionStatus, SessionType } from '@evident/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { titleFrom } from '../../lib/title';
 
 import DashboardPage from './page';
 
-/**
- * Component tests for the Dashboard page.
- * The `api` module is mocked so no network calls are made.
- */
-
-vi.mock('../../lib/api', () => ({
-  api: {
-    getMe: vi.fn(),
-    getSessions: vi.fn(),
-  },
+const mocks = vi.hoisted(() => ({
+  getSessions: vi.fn(),
+  getAiStatus: vi.fn(),
+  createSession: vi.fn(),
+  upsertTranscript: vi.fn(),
+  verifySession: vi.fn(),
+  deleteSession: vi.fn(),
 }));
+vi.mock('../../lib/api', () => ({ api: mocks }));
 
-// eslint-disable-next-line import/order -- mock must be declared after vi.mock hoisting
-import { api } from '../../lib/api';
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
-const mockedApi = vi.mocked(api);
+const TEXT = 'The Earth is flat. The Moon is made of cheese.';
 
-const mockUser: UserDto = {
-  id: 'u1',
-  email: 'dev@evident.app',
-  displayName: 'Dev User',
-} as unknown as UserDto;
+async function check() {
+  const user = userEvent.setup();
+  render(<DashboardPage />);
+  await user.type(screen.getByLabelText('What do you want to check?'), TEXT);
+  await user.click(screen.getByRole('button', { name: 'Check claims' }));
+}
 
-const mockSessions: SessionDto[] = [
-  {
-    id: 's1',
-    title: 'Debate Night Analysis',
-    sessionType: SessionType.TRANSCRIPT,
-    status: SessionStatus.ACTIVE,
-    createdAt: '2026-09-01T10:00:00Z',
-  },
-  {
-    id: 's2',
-    title: 'Podcast Fact Check',
-    sessionType: SessionType.PODCAST,
-    status: SessionStatus.COMPLETED,
-    createdAt: '2026-09-02T10:00:00Z',
-  },
-  {
-    id: 's3',
-    title: 'Draft Talk',
-    sessionType: SessionType.VIDEO,
-    status: SessionStatus.DRAFT,
-    createdAt: '2026-09-03T10:00:00Z',
-  },
-] as unknown as SessionDto[];
-
-describe('Dashboard page', () => {
+describe('Home page of a signed-in user', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    mocks.getSessions.mockResolvedValue({ success: true, data: [] });
+    mocks.getAiStatus.mockResolvedValue({ success: true, data: { provider: 'mock', demo: false } });
+    mocks.createSession.mockResolvedValue({ success: true, data: { id: 's1' } });
+    mocks.deleteSession.mockResolvedValue(undefined);
   });
 
-  it('renders a loading state before data arrives', async () => {
-    mockedApi.getMe.mockReturnValue(new Promise(() => undefined)); // never resolves
-    mockedApi.getSessions.mockReturnValue(new Promise(() => undefined));
-
-    render(<DashboardPage />);
-
-    expect(screen.getByText(/Loading dashboard/i)).toBeInTheDocument();
-  });
-
-  it('renders the welcome message and session stats after load', async () => {
-    mockedApi.getMe.mockResolvedValue({ success: true, data: mockUser });
-    mockedApi.getSessions.mockResolvedValue({ success: true, data: mockSessions });
-
-    render(<DashboardPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/Welcome back, Dev User/i)).toBeInTheDocument();
+  it('checks pasted text in one step', async () => {
+    await check();
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/sessions/s1'));
+    expect(mocks.createSession).toHaveBeenCalledWith({
+      title: TEXT,
+      sessionType: SessionType.TRANSCRIPT,
     });
-
-    // Stats row counts
-    expect(screen.getByText('Total Sessions')).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument(); // total
+    expect(mocks.upsertTranscript).toHaveBeenCalledWith('s1', { content: TEXT });
+    expect(mocks.verifySession).toHaveBeenCalledWith('s1');
   });
 
-  it('lists recent sessions with their titles', async () => {
-    mockedApi.getMe.mockResolvedValue({ success: true, data: mockUser });
-    mockedApi.getSessions.mockResolvedValue({ success: true, data: mockSessions });
-
-    render(<DashboardPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Debate Night Analysis')).toBeInTheDocument();
-    });
-    expect(screen.getByText('Podcast Fact Check')).toBeInTheDocument();
+  it('keeps the text and leaves no empty session behind when that fails', async () => {
+    mocks.verifySession.mockRejectedValue(new Error('Too many requests'));
+    await check();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests');
+    expect(mocks.deleteSession).toHaveBeenCalledWith('s1');
+    expect(screen.getByLabelText('What do you want to check?')).toHaveValue(TEXT);
+    expect(push).not.toHaveBeenCalled();
   });
 
-  it('shows the empty state when there are no sessions', async () => {
-    mockedApi.getMe.mockResolvedValue({ success: true, data: mockUser });
-    mockedApi.getSessions.mockResolvedValue({ success: true, data: [] });
-
-    render(<DashboardPage />);
-
-    await waitFor(() => {
-      expect(screen.getByText(/No sessions yet/i)).toBeInTheDocument();
+  it('lists recent sessions as links', async () => {
+    mocks.getSessions.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          id: 's9',
+          title: 'Debate night',
+          sessionType: SessionType.LIVE,
+          status: SessionStatus.COMPLETED,
+          createdAt: '2026-09-01T10:00:00Z',
+        },
+      ],
     });
+    render(<DashboardPage />);
+    const link = await screen.findByRole('link', { name: /Debate night/ });
+    expect(link).toHaveAttribute('href', '/sessions/s9');
   });
 
-  it('shows an error banner when the API calls fail', async () => {
-    mockedApi.getMe.mockRejectedValue(new Error('Network down'));
-    mockedApi.getSessions.mockRejectedValue(new Error('Network down'));
-
+  it('says when there are no sessions, and lets the user retry a failed load', async () => {
+    mocks.getSessions.mockRejectedValueOnce(new Error('Server down'));
     render(<DashboardPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server down');
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/No sessions yet/)).toBeInTheDocument();
+  });
+});
 
-    await waitFor(() => {
-      expect(screen.getByText(/Failed to Load Dashboard/i)).toBeInTheDocument();
-    });
-    expect(screen.getByText('Network down')).toBeInTheDocument();
+describe('titleFrom', () => {
+  it('uses the first line and cuts long ones at a word', () => {
+    expect(titleFrom('  Short title\nrest')).toBe('Short title');
+    const cut = titleFrom('word '.repeat(40));
+    expect(cut.length).toBeLessThanOrEqual(61);
+    expect(cut).toMatch(/word…$/);
   });
 });

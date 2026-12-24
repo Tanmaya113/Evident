@@ -94,13 +94,14 @@ enum ShareVisibility {
 }
 
 model User {
-  id          String    @id @default(cuid())
-  email       String    @unique
-  displayName String?   @map("display_name")
-  avatarUrl   String?   @map("avatar_url")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
-  deletedAt   DateTime? @map("deleted_at")
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String?   @map("password_hash")
+  displayName  String?   @map("display_name")
+  avatarUrl    String?   @map("avatar_url")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
 
   settings       UserSettings?
   privacyProfile PrivacyProfile?
@@ -292,7 +293,6 @@ model SessionShare {
 
   session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
-  @@index([token])
   @@map("session_share")
 }
 

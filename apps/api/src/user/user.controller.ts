@@ -7,14 +7,15 @@ import {
 } from '@nestjs/swagger';
 import { ApiResponse, UserDto } from '@evident/shared';
 
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+
 import { UserService } from './user.service';
 import { UpdateUserDto } from './dtos';
-import { DevUserGuard } from './dev-user.guard';
 import { CurrentUser, RequestUser } from './current-user.decorator';
 
 @ApiTags('users')
 @ApiBearerAuth()
-@UseGuards(DevUserGuard)
+@UseGuards(JwtAuthGuard)
 @Controller({ path: 'users', version: '1' })
 export class UserController {
   constructor(private readonly userService: UserService) {}

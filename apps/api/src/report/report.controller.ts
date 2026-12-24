@@ -14,20 +14,16 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { ApiResponse } from '@evident/shared';
+import { ApiResponse, SessionReportDto, ShareInfoDto } from '@evident/shared';
 
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser, RequestUser } from '../user/current-user.decorator';
 
-import {
-  ReportService,
-  SessionReportDto,
-  ShareInfoDto,
-} from './report.service';
+import { ReportService } from './report.service';
 
 @ApiTags('reports')
 @ApiBearerAuth()
-@UseGuards(DevUserGuard)
+@UseGuards(JwtAuthGuard)
 @Controller({ path: 'sessions/:sessionId/report', version: '1' })
 export class ReportController {
   constructor(private readonly reportService: ReportService) {}

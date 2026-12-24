@@ -2,9 +2,12 @@ import * as path from 'path';
 
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { HealthModule } from './health/health.module';
+import { AuthModule } from './auth/auth.module';
+import { AccountModule } from './account/account.module';
 import { UserModule } from './user/user.module';
 import { SessionModule } from './session/session.module';
 import { TranscriptModule } from './transcript/transcript.module';
@@ -17,6 +20,7 @@ import { SpeechModule } from './speech/speech.module';
 import { JobQueueModule } from './queue/job-queue.module';
 import { OrchestratorModule } from './orchestrator/orchestrator.module';
 import { ReportModule } from './report/report.module';
+import { RetentionModule } from './retention/retention.module';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { validateEnvironment } from './common/config/env.validation';
@@ -38,8 +42,15 @@ import { validateEnvironment } from './common/config/env.validation';
       validate: validateEnvironment,
     }),
 
+    // Per-IP rate limit; auth endpoints set a stricter one
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
+
     // Health check module
     HealthModule,
+
+    // Authentication (register/login, JWT guard)
+    AuthModule,
+    AccountModule,
 
     // Identity Foundation (Sprint 2)
     UserModule,
@@ -64,8 +75,12 @@ import { validateEnvironment } from './common/config/env.validation';
 
     // Structured Reports & Sharing (Sprint 7)
     ReportModule,
+
+    // Data retention (opt-in purge)
+    RetentionModule,
   ],
   providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     {
       provide: APP_FILTER,
       useClass: AllExceptionsFilter,

@@ -7,6 +7,9 @@ import {
   PrivacyProfile,
 } from '@evident/database';
 
+// Re-exported for the auth module (createUserWithPassword lives here so all
+// user persistence stays in one place)
+
 export type UserWithRelations = User & {
   settings: UserSettings | null;
   privacyProfile: PrivacyProfile | null;
@@ -28,11 +31,46 @@ export class UserRepository {
   }
 
   /**
+   * Find a user by email including soft-deleted rows (auth login path —
+   * deleted accounts must not be able to log in, and the service needs to
+   * distinguish "unknown email" from "deleted" consistently).
+   */
+  async findByEmailIncludingDeleted(email: string): Promise<User | null> {
+    return prisma.user.findFirst({
+      where: { email },
+    });
+  }
+
+  /**
+   * Create a user (with default settings/privacy) storing a bcrypt password
+   * hash. Used by the auth module registration flow.
+   */
+  async createUserWithPassword(data: {
+    email: string;
+    passwordHash: string;
+    displayName: string | null;
+  }): Promise<User> {
+    return prisma.user.create({
+      data: {
+        email: data.email,
+        passwordHash: data.passwordHash,
+        displayName: data.displayName,
+        settings: {
+          create: {},
+        },
+        privacyProfile: {
+          create: {},
+        },
+      },
+    });
+  }
+
+  /**
    * Find a user by their unique ID, including settings and privacy profile.
    */
   async findById(id: string): Promise<UserWithRelations | null> {
-    return prisma.user.findUnique({
-      where: { id },
+    return prisma.user.findFirst({
+      where: { id, deletedAt: null },
       include: {
         settings: true,
         privacyProfile: true,

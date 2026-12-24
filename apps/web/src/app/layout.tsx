@@ -1,25 +1,19 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Schibsted_Grotesk } from 'next/font/google';
+
+import { THEME_SCRIPT } from '../lib/theme';
 
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
-});
-
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
-});
+const schibsted = Schibsted_Grotesk({ variable: '--font-schibsted', subsets: ['latin'] });
 
 export const metadata: Metadata = {
   title: {
-    default: 'Evident — Evidence-Based Claim Verification',
+    default: 'Evident v2: check claims against real sources',
     template: '%s | Evident',
   },
   description:
-    'Evident is an AI-powered platform for evidence-based claim verification across live conversations, videos, podcasts, and transcripts.',
+    'Evident finds the factual claims in a debate, podcast, video or article and tells you which ones hold up, and why.',
   keywords: ['fact-checking', 'claim verification', 'AI', 'evidence', 'debate'],
   authors: [{ name: 'Tanmaya Raghuwanshi' }],
   robots: {
@@ -35,7 +29,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>{children}</body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body className={`${schibsted.variable} antialiased`}>{children}</body>
     </html>
   );
 }

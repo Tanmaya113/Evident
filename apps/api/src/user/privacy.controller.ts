@@ -7,14 +7,15 @@ import {
 } from '@nestjs/swagger';
 import { ApiResponse, PrivacyProfileDto } from '@evident/shared';
 
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+
 import { UserService } from './user.service';
 import { UpdatePrivacyProfileDto } from './dtos';
-import { DevUserGuard } from './dev-user.guard';
 import { CurrentUser, RequestUser } from './current-user.decorator';
 
 @ApiTags('privacy')
 @ApiBearerAuth()
-@UseGuards(DevUserGuard)
+@UseGuards(JwtAuthGuard)
 @Controller({ path: 'privacy', version: '1' })
 export class PrivacyController {
   constructor(private readonly userService: UserService) {}
@@ -41,6 +42,7 @@ export class PrivacyController {
         saveTranscripts: privacy.saveTranscripts,
         analyticsConsent: privacy.analyticsConsent,
         retentionDays: privacy.retentionDays,
+        retentionEnforced: process.env['RETENTION_PURGE_ENABLED'] === 'true',
         createdAt: privacy.createdAt,
         updatedAt: privacy.updatedAt,
       },
@@ -70,6 +72,7 @@ export class PrivacyController {
         saveTranscripts: privacy.saveTranscripts,
         analyticsConsent: privacy.analyticsConsent,
         retentionDays: privacy.retentionDays,
+        retentionEnforced: process.env['RETENTION_PURGE_ENABLED'] === 'true',
         createdAt: privacy.createdAt,
         updatedAt: privacy.updatedAt,
       },

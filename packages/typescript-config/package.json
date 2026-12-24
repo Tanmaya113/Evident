@@ -1,6 +1,6 @@
 {
   "name": "@evident/typescript-config",
-  "version": "0.0.1",
+  "version": "2.0.0",
   "private": true,
   "description": "Shared TypeScript configurations for the Evident monorepo",
   "license": "UNLICENSED",

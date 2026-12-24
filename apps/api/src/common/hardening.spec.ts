@@ -69,4 +69,21 @@ describe('Production Hardening', () => {
     expect(env.PORT).toBe(4000);
     expect(env.NODE_ENV).toBe('test');
   });
+
+  it('should refuse a missing or published JWT secret in production', () => {
+    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://x/y' };
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(() => validateEnvironment(base)).toThrow('JWT_SECRET');
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        JWT_SECRET:
+          'your-super-secret-jwt-key-minimum-32-characters-long-replace-this',
+      }),
+    ).toThrow('JWT_SECRET');
+    expect(() =>
+      validateEnvironment({ ...base, JWT_SECRET: 'r'.repeat(48) }),
+    ).not.toThrow();
+  });
 });

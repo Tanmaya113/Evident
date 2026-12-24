@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { SessionStatus, SessionType, TimelineEventType } from '@evident/shared';
 
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 import { SessionController } from './session.controller';
 import { SessionService } from './session.service';
@@ -60,9 +60,13 @@ describe('Session Module Unit Tests', () => {
       .mockImplementation((_id: string, data: Record<string, unknown>) =>
         Promise.resolve({ ...mockSession, ...data }),
       ),
-    softDelete: jest.fn().mockResolvedValue(undefined),
+    clearTranscriptIfNotSaved: jest.fn().mockResolvedValue(undefined),
+    markChecked: jest.fn().mockResolvedValue(undefined),
+    delete: jest.fn().mockResolvedValue(undefined),
     findTimeline: jest.fn().mockResolvedValue(mockTimeline),
   };
+
+  const storage = { delete: jest.fn().mockResolvedValue(undefined) };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -70,9 +74,10 @@ describe('Session Module Unit Tests', () => {
       providers: [
         SessionService,
         { provide: SessionRepository, useValue: mockSessionRepository },
+        { provide: 'STORAGE_PROVIDER', useValue: storage },
       ],
     })
-      .overrideGuard(DevUserGuard)
+      .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })
       .compile();
 
@@ -146,9 +151,14 @@ describe('Session Module Unit Tests', () => {
       expect(result.status).toBe(SessionStatus.ACTIVE);
     });
 
-    it('deleteSession should call softDelete', async () => {
+    it('deleteSession should remove the files, then the session', async () => {
+      mockSessionRepository.findById.mockResolvedValue({
+        ...mockSession,
+        mediaFiles: [{ storageKey: 'media/a.mp3' }],
+      });
       await sessionService.deleteSession(sessionId, userId);
-      expect(mockSessionRepository.softDelete).toHaveBeenCalledWith(sessionId);
+      expect(storage.delete).toHaveBeenCalledWith('media/a.mp3');
+      expect(mockSessionRepository.delete).toHaveBeenCalledWith(sessionId);
     });
 
     it('getTimeline should return timeline entries ordered by timestamp', async () => {
@@ -215,7 +225,7 @@ describe('Session Module Unit Tests', () => {
       await expect(
         sessionController.deleteSession(mockReqUser, sessionId),
       ).resolves.toBeUndefined();
-      expect(mockSessionRepository.softDelete).toHaveBeenCalledWith(sessionId);
+      expect(mockSessionRepository.delete).toHaveBeenCalledWith(sessionId);
     });
 
     it('GET /sessions/:id/timeline should return timeline entries', async () => {

@@ -6,6 +6,7 @@ import {
   TranscriptResult,
 } from './interfaces/speech-provider.interface';
 import { OpenAISpeechProvider } from './providers/openai-speech.provider';
+import { GroqSpeechProvider } from './providers/groq-speech.provider';
 import { MockSpeechProvider } from './providers/mock-speech.provider';
 import { GeminiSpeechProvider } from './providers/gemini-speech.provider';
 
@@ -19,6 +20,7 @@ export class SpeechService implements SpeechProvider {
     private readonly configService: ConfigService,
     private readonly geminiSpeechProvider: GeminiSpeechProvider,
     private readonly openAiSpeechProvider: OpenAISpeechProvider,
+    private readonly groqSpeechProvider: GroqSpeechProvider,
     private readonly mockSpeechProvider: MockSpeechProvider,
   ) {
     const geminiKey =
@@ -26,13 +28,16 @@ export class SpeechService implements SpeechProvider {
       this.configService.get<string>('GOOGLE_AI_API_KEY');
     const openAiKey = this.configService.get<string>('OPENAI_API_KEY');
 
-    const isGeminiValid =
-      geminiKey && geminiKey.trim().length > 0 && !geminiKey.startsWith('AQ.');
+    const isGeminiValid = geminiKey && geminiKey.trim().length > 0;
     const isOpenAiValid = openAiKey && openAiKey.trim().length > 0;
 
-    if (isGeminiValid) {
+    if (this.configService.get<string>('GROQ_API_KEY')?.trim()) {
+      this.activeProvider = this.groqSpeechProvider;
+      this.providerName = 'GroqSpeechProvider (Whisper)';
+      this.logger.log('Active Speech Provider: Groq');
+    } else if (isGeminiValid) {
       this.activeProvider = this.geminiSpeechProvider;
-      this.providerName = 'GeminiSpeechProvider (gemini-2.5-flash)';
+      this.providerName = 'GeminiSpeechProvider';
       this.logger.log('Active Speech Provider: Gemini');
     } else if (isOpenAiValid) {
       this.activeProvider = this.openAiSpeechProvider;

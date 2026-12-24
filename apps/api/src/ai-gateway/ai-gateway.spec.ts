@@ -2,13 +2,16 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { VerificationVerdict } from '@evident/shared';
 
-import { AiGatewayService } from './ai-gateway.service';
+import { AiGatewayService, splitTranscript } from './ai-gateway.service';
+import { EvidenceSearchService } from './evidence-search.service';
 import { OpenAIProvider } from './providers/openai.provider';
+import { GroqProvider } from './providers/groq.provider';
 import { MockProvider } from './providers/mock.provider';
 import { GeminiProvider } from './providers/gemini.provider';
 
 describe('AiGatewayService', () => {
   let service: AiGatewayService;
+  const search = jest.fn().mockResolvedValue({ sources: [], failed: false });
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -16,7 +19,9 @@ describe('AiGatewayService', () => {
         AiGatewayService,
         GeminiProvider,
         OpenAIProvider,
+        GroqProvider,
         MockProvider,
+        { provide: EvidenceSearchService, useValue: { search } },
         {
           provide: ConfigService,
           useValue: {
@@ -58,11 +63,71 @@ describe('AiGatewayService', () => {
     expect(result.evidence.length).toBeGreaterThan(0);
   });
 
-  it('should handle false claim heuristics in MockProvider', async () => {
-    const claim = 'The earth is flat and false.';
-    const result = await service.verifyClaim(claim);
+  it('should not judge an unknown claim by the words in it', async () => {
+    const sources = [
+      { title: 'T', url: 'https://x.test', publisher: 'P', snippet: 'S' },
+    ];
+    search.mockResolvedValueOnce({ sources, failed: false });
+    const result = await service.verifyClaim('The fake fur market is growing.');
 
-    expect(result.verdict).toBe(VerificationVerdict.FALSE);
-    expect(result.confidence).toBeGreaterThanOrEqual(90);
+    expect(result.verdict).toBe(VerificationVerdict.NOT_ENOUGH_EVIDENCE);
+    expect(result.confidence).toBe(0);
+    expect(result.explanation).toContain('Demo mode');
+    expect(result.evidence).toEqual(sources);
+  });
+
+  it('should never confirm the opposite of an example claim', async () => {
+    for (const claim of [
+      'Tokyo is not the capital of Japan.',
+      'Mount Everest is not the tallest mountain on Earth.',
+      'DNA has nothing to do with genetic information.',
+    ]) {
+      const result = await service.verifyClaim(claim);
+      expect(result.verdict).toBe(VerificationVerdict.NOT_ENOUGH_EVIDENCE);
+    }
+  });
+
+  it('should say when the source lookup failed', async () => {
+    search.mockResolvedValueOnce({ sources: [], failed: true });
+    const result = await service.verifyClaim('Something unknown happened.');
+    expect(result.explanation).toContain('source lookup failed');
+  });
+
+  it('should split long text without losing any of it', () => {
+    const text = 'One sentence here. '.repeat(50);
+    const chunks = splitTranscript(text, 100);
+    expect(chunks.join('')).toBe(text);
+    expect(chunks.every((c) => c.length <= 100)).toBe(true);
+    expect(chunks[0]).toMatch(/\.$/);
+  });
+
+  it('should use Gemini for keys in the current "AQ." format', () => {
+    const config = {
+      get: (key: string) => (key === 'GEMINI_API_KEY' ? 'AQ.test' : undefined),
+    } as unknown as ConfigService;
+    const gateway = new AiGatewayService(
+      config,
+      new GeminiProvider(config),
+      new OpenAIProvider(config),
+      new GroqProvider(config),
+      new MockProvider(),
+      {} as EvidenceSearchService,
+    );
+    expect(gateway.getActiveProviderName()).toBe('GeminiProvider');
+    expect(gateway.isDemo()).toBe(false);
+  });
+
+  it('should surface a provider failure instead of reporting zero claims', async () => {
+    jest.useFakeTimers();
+    jest
+      .spyOn(MockProvider.prototype, 'detectClaims')
+      .mockRejectedValue(new Error('provider down'));
+    const outcome = expect(service.detectClaims('text')).rejects.toThrow(
+      'provider down',
+    );
+    await jest.runAllTimersAsync();
+    await outcome;
+    jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 });

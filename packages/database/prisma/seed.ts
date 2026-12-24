@@ -1,16 +1,22 @@
 import { PrismaClient, Theme, Language, AIProvider } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('[Seed] Starting database seeding...');
 
-  // Create or update mock developer user
+  // Create or update mock developer user with a known dev password so it can
+  // also log in through /auth/login when DEV_AUTH is not enabled.
+  const devPassword = process.env['DEV_USER_PASSWORD'] ?? 'evident-dev-password';
+  const devPasswordHash = await bcrypt.hash(devPassword, 10);
+
   const devUser = await prisma.user.upsert({
     where: { email: 'developer@evident.local' },
-    update: {},
+    update: { passwordHash: devPasswordHash },
     create: {
       email: 'developer@evident.local',
+      passwordHash: devPasswordHash,
       displayName: 'Developer',
       avatarUrl: 'https://api.dicebear.com/7.x/adventurer/svg?seed=developer',
     },

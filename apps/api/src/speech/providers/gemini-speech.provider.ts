@@ -5,6 +5,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
 
+import { DEFAULT_GEMINI_MODEL } from '../../ai-gateway/providers/gemini.provider';
 import {
   SpeechProvider,
   TranscriptResult,
@@ -21,7 +22,7 @@ export class GeminiSpeechProvider implements SpeechProvider {
       this.configService.get<string>('GEMINI_API_KEY') ||
       this.configService.get<string>('GOOGLE_AI_API_KEY');
     this.modelName =
-      this.configService.get<string>('GEMINI_MODEL') || 'gemini-2.5-flash';
+      this.configService.get<string>('GEMINI_MODEL') || DEFAULT_GEMINI_MODEL;
 
     if (apiKey && apiKey.trim() !== '') {
       this.ai = new GoogleGenAI({ apiKey });

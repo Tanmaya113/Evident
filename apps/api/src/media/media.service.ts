@@ -2,11 +2,12 @@ import {
   Injectable,
   Inject,
   BadRequestException,
+  ConflictException,
   NotFoundException,
   Logger,
 } from '@nestjs/common';
 import { MediaFile, MediaType } from '@evident/database';
-import { TimelineEventType, SessionStatus } from '@evident/shared';
+import { isBusy, TimelineEventType, SessionStatus } from '@evident/shared';
 
 import { SessionService } from '../session/session.service';
 import { StorageProvider } from '../storage/storage.types';
@@ -35,6 +36,20 @@ const ALLOWED_MEDIA_TYPES = new Map<string, MediaType>([
 /** Allowed file extensions for double validation */
 const ALLOWED_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.mp4', '.mov']);
 
+/** Check the first bytes, because names and MIME types are easy to get wrong. */
+export function looksLikeMedia(ext: string, data: Buffer): boolean {
+  const tag = (from: number) => data.toString('latin1', from, from + 4);
+  if (ext === '.wav') return tag(0) === 'RIFF' && tag(8) === 'WAVE';
+  if (ext === '.mp3') {
+    return (
+      tag(0).startsWith('ID3') ||
+      (data[0] === 0xff && ((data[1] ?? 0) & 0xe0) === 0xe0)
+    );
+  }
+  // .m4a, .mp4 and .mov share one container; old .mov files lack "ftyp"
+  return ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(tag(4));
+}
+
 @Injectable()
 export class MediaService {
   private readonly logger = new Logger(MediaService.name);
@@ -57,6 +72,11 @@ export class MediaService {
   ): Promise<MediaFile> {
     const session = await this.sessionService.getSession(sessionId, userId);
     this.assertSessionAcceptsMedia(session.status as SessionStatus);
+    if (isBusy(session.processingStatus)) {
+      throw new ConflictException(
+        'Wait until the current file has been processed before adding another.',
+      );
+    }
 
     // ─── Validate file ──────────────────────────────────────────────────────
     if (!file || file.size === 0) {
@@ -83,6 +103,12 @@ export class MediaService {
       );
     }
 
+    if (!looksLikeMedia(ext, file.buffer)) {
+      throw new BadRequestException(
+        `This file is damaged or not really a ${ext} file.`,
+      );
+    }
+
     // ─── Store file and persist metadata ───────────────────────────────────
     const storageKey = await this.storage.upload(file, 'media');
 
@@ -105,12 +131,19 @@ export class MediaService {
 
     // ─── Auto-trigger Transcription Pipeline for Audio/Video ───────────────
     if (mediaType === MediaType.AUDIO || mediaType === MediaType.VIDEO) {
-      void this.jobQueueService.enqueueTranscription({
-        sessionId,
-        userId,
-        mediaFileId: mediaFile.id,
-        storageKey,
-      });
+      try {
+        await this.jobQueueService.enqueueTranscription({
+          sessionId,
+          userId,
+          mediaFileId: mediaFile.id,
+          storageKey,
+        });
+      } catch (err) {
+        // Another job got in first: do not keep a file nobody will process
+        await this.storage.delete(storageKey);
+        await this.mediaRepository.delete(mediaFile.id);
+        throw err;
+      }
     }
 
     return mediaFile;
@@ -132,7 +165,10 @@ export class MediaService {
     mediaId: string,
     userId: string,
   ): Promise<void> {
-    await this.sessionService.getSession(sessionId, userId); // ownership check
+    const session = await this.sessionService.getSession(sessionId, userId);
+    if (session.processingStatus === 'TRANSCRIBING') {
+      throw new ConflictException('This file is still being transcribed.');
+    }
 
     const mediaFile = await this.mediaRepository.findById(mediaId);
     if (!mediaFile) {

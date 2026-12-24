@@ -20,6 +20,9 @@ export interface VerificationResult {
 }
 
 export interface AiProvider {
+  /** Longest stretch of text the provider takes at once, if below the default. */
+  readonly chunkChars?: number;
+
   /**
    * Detect factual claims from a text transcript.
    * Returns an array of detected claims with text and relative position index.
@@ -28,7 +31,11 @@ export interface AiProvider {
 
   /**
    * Verify a single factual claim.
-   * Returns a structured verdict, confidence score, explanation, and evidence sources.
+   * `sources` are passages retrieved for the claim; evidence in the result
+   * must be chosen from them, never invented by the provider.
    */
-  verifyClaim(claim: string): Promise<VerificationResult>;
+  verifyClaim(
+    claim: string,
+    sources?: EvidenceItem[],
+  ): Promise<VerificationResult>;
 }

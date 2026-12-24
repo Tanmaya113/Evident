@@ -12,7 +12,7 @@ export interface HealthStatus {
  * HealthService
  *
  * Provides system health information.
- * Sprint 2 will add database and Redis connectivity checks.
+ * Readiness also checks the database connection.
  */
 
 export interface DetailedHealthStatus extends HealthStatus {
@@ -25,7 +25,7 @@ export interface DetailedHealthStatus extends HealthStatus {
 @Injectable()
 export class HealthService {
   private readonly startTime = Date.now();
-  private readonly version = process.env['npm_package_version'] ?? '0.0.1';
+  private readonly version = process.env['npm_package_version'] ?? '2.0.0';
 
   check(): HealthStatus {
     return {

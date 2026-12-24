@@ -1,7 +1,7 @@
 import { SessionType } from '@evident/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { api } from './api';
+import { api, auth } from './api';
 
 /**
  * Unit tests for the API client (`lib/api.ts`).
@@ -80,6 +80,25 @@ describe('api client — request construction', () => {
   });
 });
 
+describe('api client — session token', () => {
+  afterEach(() => auth.clearToken());
+
+  it('sends the token with deletions', async () => {
+    auth.setToken('tok');
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await api.deleteMedia('s1', 'm1');
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer tok');
+  });
+
+  it('rejects when a deletion fails instead of reporting success', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: { message: 'Nope' } }, 403));
+    await expect(api.deleteSession('s1')).rejects.toThrow('Nope');
+  });
+});
+
 describe('api client — error mapping', () => {
   it('maps NestJS { message } error bodies to a thrown Error', async () => {
     fetchMock.mockResolvedValueOnce(
@@ -140,5 +159,32 @@ describe('api client — endpoint paths', () => {
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(init.method).toBe('PATCH');
     expect(JSON.parse(String(init.body))).toEqual({ displayName: 'New Name' });
+  });
+});
+
+describe('api client — account', () => {
+  it('exposes the HTTP status of a failure', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Gone' }, 404));
+    await expect(api.getSession('x')).rejects.toMatchObject({ status: 404, message: 'Gone' });
+  });
+
+  it('keeps the new token after a password change', async () => {
+    auth.setToken('old');
+    fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, data: { accessToken: 'new' } }));
+    await api.changePassword({ currentPassword: 'a', newPassword: 'b' });
+    expect(auth.getToken()).toBe('new');
+  });
+
+  it('logs out only when the account was really deleted', async () => {
+    auth.setToken('t');
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Wrong password' }, 400));
+    await expect(api.deleteAccount('bad')).rejects.toThrow('Wrong password');
+    expect(auth.getToken()).toBe('t');
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.deleteAccount('good');
+    const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(init.body).toBe(JSON.stringify({ password: 'good' }));
+    expect(auth.getToken()).toBeNull();
   });
 });

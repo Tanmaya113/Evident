@@ -3,7 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { VerificationVerdict } from '@evident/shared';
 
 import { SessionService } from '../session/session.service';
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 import { ClaimController } from './claim.controller';
 import { ClaimService } from './claim.service';
@@ -59,7 +59,7 @@ describe('ClaimModule', () => {
         { provide: SessionService, useValue: {} },
       ],
     })
-      .overrideGuard(DevUserGuard)
+      .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

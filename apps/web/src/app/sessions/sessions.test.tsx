@@ -55,17 +55,32 @@ describe('Sessions page', () => {
     );
   });
 
-  it('renders the page header and filter tabs', async () => {
-    mockedApi.getSessions.mockResolvedValue({ success: true, data: [] });
+  it('only offers filters that match something', async () => {
+    mockedApi.getSessions.mockResolvedValue({
+      success: true,
+      data: [makeSession({ status: SessionStatus.COMPLETED })],
+    });
 
     render(<SessionsPage />);
 
     expect(screen.getByRole('heading', { name: 'Sessions' })).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /All/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'All 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Completed 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Failed/ })).not.toBeInTheDocument();
+  });
+
+  it('searches by title', async () => {
+    mockedApi.getSessions.mockResolvedValue({
+      success: true,
+      data: [
+        makeSession({ id: 's1', title: 'Debate night' }),
+        makeSession({ id: 's2', title: 'Morning podcast' }),
+      ],
     });
-    expect(screen.getByRole('button', { name: /Active/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Drafts/i })).toBeInTheDocument();
+    render(<SessionsPage />);
+    await userEvent.type(await screen.findByLabelText('Search sessions'), 'debate');
+    expect(screen.getByText('Debate night')).toBeInTheDocument();
+    expect(screen.queryByText('Morning podcast')).not.toBeInTheDocument();
   });
 
   it('shows the empty state when no sessions exist', async () => {
@@ -100,7 +115,7 @@ describe('Sessions page', () => {
     mockedApi.getSessions.mockResolvedValue({
       success: true,
       data: [
-        makeSession({ id: 's1', title: 'Active One', status: SessionStatus.ACTIVE }),
+        makeSession({ id: 's1', title: 'Done One', status: SessionStatus.COMPLETED }),
         makeSession({ id: 's2', title: 'Draft One', status: SessionStatus.DRAFT }),
       ],
     });
@@ -108,13 +123,13 @@ describe('Sessions page', () => {
     render(<SessionsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Active One')).toBeInTheDocument();
+      expect(screen.getByText('Done One')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /Drafts/i }));
+    await user.click(screen.getByRole('button', { name: /^Draft \d/ }));
 
     expect(screen.getByText('Draft One')).toBeInTheDocument();
-    expect(screen.queryByText('Active One')).not.toBeInTheDocument();
+    expect(screen.queryByText('Done One')).not.toBeInTheDocument();
   });
 
   it('shows an error message when loading fails', async () => {
@@ -145,9 +160,8 @@ describe('Sessions page', () => {
       expect(screen.getByText('Doomed Session')).toBeInTheDocument();
     });
 
-    const card = screen.getByText('Doomed Session').closest('div.group') as HTMLElement;
+    const card = screen.getByText('Doomed Session').closest('li') as HTMLElement;
     const deleteBtn = within(card).getByRole('button', { name: /Delete session/i });
-    // Delete button is hidden until hover — force click regardless of opacity
     await user.click(deleteBtn);
 
     await waitFor(() => {

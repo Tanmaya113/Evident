@@ -38,3 +38,6 @@ pnpm-debug.log*
 
 # Prisma
 packages/database/node_modules/
+
+# Uploaded recordings (STORAGE_LOCAL_DIR)
+storage-data/

@@ -1,7 +1,7 @@
-# Evident
+# Evident v2
 
-> **AI-powered real-time debate fact-checking and evidence verification
-> platform.**
+> **Finds the factual claims in debates, podcasts, videos and texts, and checks
+> them against real sources.** See [what changed in v2](CHANGELOG.md).
 
 Evident helps users verify factual claims in real time by extracting
 factual statements, retrieving evidence from trusted sources, and
@@ -11,15 +11,15 @@ classifying each claim with an explainable verdict.
 
 ## ✨ Features
 
-- 🎙️ Real-time speech transcription
-- 🔍 Automatic factual claim extraction
-- 🧠 AI-powered claim verification
-- 📚 Evidence retrieval from trusted sources
-- ⚖️ Multi-level verdict classification
-- 📄 Explainable evidence with citations
-- 🚀 Modern monorepo architecture
-- 🔌 Provider abstraction for AI, Speech, and Search
-- 🧪 Comprehensive automated test suite
+- 🎙️ **Live mode** — listens through the browser microphone and checks claims as they are made
+- 📼 Audio and video uploads, transcribed and checked in the background
+- 📄 Paste a text on the home page and check it in one step, or upload a text file
+- 📚 Evidence retrieved from Wikipedia; every citation links to the page it came from
+- ⚖️ Six verdict levels with confidence and an explanation
+- 🔗 Reports with JSON export and revocable public links
+- 🔐 Accounts, per-user data isolation, data export, and permanent deletion of sessions or the whole account
+- 🌗 Light and dark theme
+- 🔌 Groq (free), Gemini or OpenAI, chosen by which API key is set
 
 ---
 
@@ -54,9 +54,8 @@ Every factual claim is classified as one of:
 
 ### AI
 
-- OpenAI
-- Modular AI Provider Architecture
-- Retrieval-Augmented Generation (RAG)
+- Groq, Google Gemini or OpenAI (first key found wins, in that order)
+- Retrieval-augmented verification against Wikipedia
 
 ### Infrastructure
 
@@ -71,15 +70,14 @@ Every factual claim is classified as one of:
 
 ```text
 apps/
-├── api/            # Backend API
-└── web/            # Next.js Frontend
+├── api/            # NestJS API: auth, sessions, transcription, verification
+└── web/            # Next.js web app
 
 packages/
-├── ai/             # AI providers
-├── speech/         # Speech providers
-├── verification/   # Verification engine
-├── database/       # Database models
-└── shared/         # Shared types & utilities
+├── config/         # Environment helpers
+├── database/       # Prisma schema, migrations, client
+├── shared/         # Types, enums and schemas used by both apps
+└── ui/             # Shared UI package
 ```
 
 ---
@@ -133,17 +131,22 @@ pnpm install
 
 ### Configure environment
 
-Create a `.env` file:
-
-```env
-DATABASE_URL=postgresql://postgres:password@localhost:5432/evident
-OPENAI_API_KEY=your_openai_api_key
-```
-
-### Run database migrations
+You need Node.js 22+, pnpm 10 and PostgreSQL. `docker compose up -d postgres` starts a database with the default credentials.
 
 ```bash
-pnpm prisma migrate dev
+cp .env.example .env
+```
+
+Then set `DATABASE_URL`, and one of `GROQ_API_KEY` (free), `GEMINI_API_KEY` or `OPENAI_API_KEY`.
+
+> **Demo mode:** without an AI key the app still runs, but only a few example claims get a verdict and uploaded audio yields a sample transcript. The app shows a banner when this is the case.
+
+### Set up the database
+
+Prisma reads `DATABASE_URL` from the environment or from `packages/database/.env`.
+
+```bash
+pnpm --filter @evident/database exec prisma migrate deploy
 ```
 
 ### Start the development server
@@ -151,6 +154,8 @@ pnpm prisma migrate dev
 ```bash
 pnpm dev
 ```
+
+Open http://localhost:3000 and create an account. API docs are at http://localhost:4000/api/docs.
 
 ---
 
@@ -161,6 +166,7 @@ pnpm test        # Run tests
 pnpm lint        # Lint project
 pnpm typecheck   # Type checking
 pnpm format      # Format code
+pnpm test:e2e    # Browser tests (E2E_API=true includes those that need the API)
 ```
 
 ---
@@ -202,38 +208,30 @@ docker compose -f docker-compose.prod.yml ps # All services healthy?
 
 ---
 
-## Architecture
+## How verification works
 
-Evident follows modern engineering principles:
+- Search terms from each claim are sent to English Wikipedia. The best-matching passage of each page is given to the AI model together with the claim.
+- The model may only cite those passages by number, so it cannot invent sources. A verdict with no supporting passage is capped at 60% confidence and says so.
+- Set `EVIDENCE_SEARCH_ENABLED=false` to keep claims from being sent to Wikipedia.
 
-- Clean Architecture
-- Domain-Driven Design (DDD)
-- Dependency Injection
-- Provider-based abstractions
-- Modular Monorepo
-- Test-Driven Development
+## Known limits
 
----
-
-## Current Capabilities
-
-- Real-time claim extraction
-- Conversational filtering
-- Pronoun resolution
-- Compound claim handling
-- AI-assisted verification
-- Evidence retrieval
-- Confidence scoring
-- Structured diagnostics
-- Automated regression testing
+- Background jobs run inside the API process and resume after a restart, so run **one API instance**. Redis is provisioned but not used yet.
+- "Keep recordings: off" deletes a recording once it is transcribed or has finally failed. "Keep the full text: off" empties the transcript when a check finishes or a live session ends.
+- At most 50 claims are checked per text.
+- There is no password reset by email and no email verification.
+- The data retention period is only enforced when `RETENTION_PURGE_ENABLED=true`, because it permanently deletes old sessions.
+- Deleting a session or account is permanent. Sessions deleted before v2 were only hidden; they are still in the database and storage.
+- Live mode relies on the browser's speech recognition (Chrome, Edge). Other browsers can type statements instead.
 
 ---
 
 ## Roadmap
 
-- Live debate mode
+- Speaker identification in live mode
 - Multi-language support
-- Streaming verification
+- Shared job queue for several API instances
+- More evidence sources
 - Browser extension
 - Mobile application
 - Public API

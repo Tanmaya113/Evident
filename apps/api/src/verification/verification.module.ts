@@ -9,6 +9,8 @@ import { JobQueueModule } from '../queue/job-queue.module';
 
 import { VerificationRepository } from './verification.repository';
 import { VerificationService } from './verification.service';
+import { LiveController } from './live.controller';
+import { LiveService } from './live.service';
 import { VerificationController } from './verification.controller';
 
 @Module({
@@ -20,8 +22,8 @@ import { VerificationController } from './verification.controller';
     AiGatewayModule,
     forwardRef(() => JobQueueModule),
   ],
-  controllers: [VerificationController],
-  providers: [VerificationRepository, VerificationService],
+  controllers: [VerificationController, LiveController],
+  providers: [VerificationRepository, VerificationService, LiveService],
   exports: [VerificationRepository, VerificationService],
 })
 export class VerificationModule {}

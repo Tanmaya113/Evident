@@ -265,7 +265,10 @@ export const privacyProfileSchema = z.object({
   updatedAt: z.date().or(z.string()),
 });
 
-export type PrivacyProfileDto = z.infer<typeof privacyProfileSchema>;
+export type PrivacyProfileDto = z.infer<typeof privacyProfileSchema> & {
+  /** Whether this server really deletes sessions past the retention period. */
+  retentionEnforced?: boolean;
+};
 
 export const updatePrivacyProfileSchema = z.object({
   saveRecordings: z.boolean().optional(),
@@ -291,8 +294,13 @@ export interface SessionReportDto {
     completedAt: string | null;
   };
   generatedAt: string;
+  /** When the newest claim was checked; null without claims. */
+  checkedAt: string | null;
+  /** True when verdicts are canned examples from a server without an AI key. */
+  demo: boolean;
   summary: {
     totalClaims: number;
+    /** Claims that got a real verdict, i.e. not "not enough evidence". */
     verifiedClaims: number;
     verdictCounts: VerdictCounts;
     averageConfidence: number | null;
@@ -306,6 +314,14 @@ export interface ShareInfoDto {
   url: string;
   visibility: 'OWNER' | 'ANYONE';
   createdAt: string;
+}
+
+// ─── AI Status ───────────────────────────────────────────────────────────────
+
+export interface AiStatusDto {
+  provider: string;
+  /** True when no AI key is configured and canned demo answers are used. */
+  demo: boolean;
 }
 
 // ─── Re-export enums for convenience ──────────────────────────────────────────

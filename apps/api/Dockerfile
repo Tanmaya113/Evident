@@ -1,5 +1,7 @@
 # ─── Stage 1: Base ────────────────────────────────────────────────────────────
 FROM node:22-alpine AS base
+# Prisma's query engine needs OpenSSL
+RUN apk add --no-cache openssl
 RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 WORKDIR /app
 
@@ -20,7 +22,8 @@ RUN pnpm install --frozen-lockfile
 FROM base AS builder
 WORKDIR /app
 
-COPY --from=deps /app/node_modules ./node_modules
+# Includes each workspace package's own node_modules, not just the root one
+COPY --from=deps /app ./
 COPY . .
 
 # Build shared packages first (dependency order)
@@ -34,9 +37,6 @@ RUN pnpm --filter @evident/database build
 # Build the API
 RUN pnpm --filter @evident/api build
 
-# Prune to production dependencies only (keeps workspace package outputs)
-RUN pnpm --filter @evident/api... --prod deploy /pruned
-
 # ─── Stage 4: Runner ──────────────────────────────────────────────────────────
 FROM base AS runner
 WORKDIR /app
@@ -46,17 +46,9 @@ ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nestjs
 
-# Deployed prod-only workspace: api dist + workspace package dist + node_modules
-COPY --from=builder --chown=nestjs:nodejs /pruned/node_modules ./node_modules
-COPY --from=builder --chown=nestjs:nodejs /pruned/apps/api/dist ./apps/api/dist
-COPY --from=builder --chown=nestjs:nodejs /pruned/packages/database/dist ./packages/database/dist
-COPY --from=builder --chown=nestjs:nodejs /pruned/packages/shared/dist ./packages/shared/dist
-COPY --from=builder --chown=nestjs:nodejs /pruned/packages/config/dist ./packages/config/dist
-
-# Prisma client + schema (query engine binary resolves from generated client)
-COPY --from=builder --chown=nestjs:nodejs /app/packages/database/prisma ./packages/database/prisma
-COPY --from=builder --chown=nestjs:nodejs /app/packages/database/package.json ./packages/database/package.json
-COPY --from=builder --chown=nestjs:nodejs /app/packages/database/src ./packages/database/src
+# The whole built workspace: pnpm links packages and the generated Prisma client
+# through the root store, so parts of it cannot be copied on their own
+COPY --from=builder --chown=nestjs:nodejs /app ./
 
 USER nestjs
 

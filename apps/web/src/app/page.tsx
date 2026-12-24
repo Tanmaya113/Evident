@@ -1,55 +1,149 @@
-import type { Metadata } from 'next';
+import React from 'react';
 import Link from 'next/link';
+import { VerificationVerdict } from '@evident/shared';
 
-export const metadata: Metadata = {
-  title: 'Evident — Evidence-Based Claim Verification',
-};
+import HeroDemo from '../components/hero-demo';
+import Icon, { IconName } from '../components/icon';
+import { button, Logo } from '../components/ui';
+import VerdictBadge from '../components/verdict-badge';
+
+const WRAP = 'max-w-6xl mx-auto px-4 sm:px-6';
+const TITLE = 'text-3xl sm:text-4xl font-bold tracking-tight text-balance';
+
+const VERDICTS: [VerificationVerdict, string][] = [
+  [VerificationVerdict.TRUE, 'The sources support it.'],
+  [VerificationVerdict.MOSTLY_TRUE, 'Right in substance, with a detail off.'],
+  [VerificationVerdict.PARTLY_TRUE, 'One part holds up, another does not.'],
+  [VerificationVerdict.MISLEADING, 'It gives a wrong impression.'],
+  [VerificationVerdict.FALSE, 'The sources contradict it.'],
+  [
+    VerificationVerdict.NOT_ENOUGH_EVIDENCE,
+    'The sources do not settle it, so Evident does not guess.',
+  ],
+];
+
+const INPUTS: [IconName, string, string][] = [
+  ['text', 'Text', 'Paste an article or a speech, or open a text file.'],
+  [
+    'audio',
+    'Recordings',
+    'Upload a podcast or a video of up to 50 MB. It is turned into text first.',
+  ],
+  ['mic', 'Live speech', 'Let it listen during a debate. Claims are checked while people talk.'],
+];
+
+const STEPS = [
+  ['Find the claims', 'Statements of fact are picked out. Opinions and small talk are left alone.'],
+  ['Look them up', 'Each claim is searched on Wikipedia, and the best matching passages are kept.'],
+  [
+    'Judge them',
+    'An AI compares the claim with those passages. It can only cite pages that were found.',
+  ],
+];
 
 export default function HomePage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-950 text-white relative overflow-hidden font-sans">
-      {/* Background gradients */}
-      <div className="absolute top-0 right-0 -mt-20 -mr-20 w-80 h-80 rounded-full bg-violet-600/10 blur-3xl pointer-events-none"></div>
-      <div className="absolute bottom-0 left-0 -mb-20 -ml-20 w-80 h-80 rounded-full bg-indigo-600/10 blur-3xl pointer-events-none"></div>
-
-      <div className="text-center max-w-2xl px-6 relative z-10 space-y-6">
-        <div className="inline-flex h-12 w-12 rounded-2xl bg-gradient-to-tr from-violet-600 to-indigo-600 items-center justify-center font-extrabold text-2xl text-white shadow-xl shadow-violet-500/15 mx-auto">
-          E
-        </div>
-
-        <h1 className="text-5xl md:text-6xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
-          Evident
-        </h1>
-
-        <p className="text-base md:text-lg text-slate-400 max-w-md mx-auto leading-relaxed">
-          AI-powered evidence-based claim verification platform for live conversations, videos,
-          podcasts, and transcripts.
-        </p>
-
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+    <div className="font-sans">
+      <div className="bg-[#2340d9] text-white">
+        <header className={`${WRAP} py-5 flex items-center justify-between`}>
+          <Logo inverted />
           <Link
-            href="/dashboard"
-            className="w-full sm:w-auto px-6 py-3 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold rounded-xl text-sm transition-all shadow-lg shadow-violet-600/25 flex items-center justify-center space-x-2"
+            href="/login"
+            className="px-4 py-2 rounded-lg text-sm font-semibold hover:bg-white/15 transition-colors"
           >
-            <span>Enter Dashboard</span>
-            <span>→</span>
+            Log in
           </Link>
-
-          <Link
-            href="/settings"
-            className="w-full sm:w-auto px-6 py-3 bg-slate-900 border border-slate-800 hover:bg-slate-850 hover:border-slate-700 text-slate-300 font-medium rounded-xl text-sm transition-colors"
-          >
-            Manage Settings
-          </Link>
-        </div>
-
-        <div className="pt-8">
-          <div className="inline-flex items-center space-x-2 rounded-full border border-slate-800 bg-slate-900/60 backdrop-blur px-4 py-1.5 text-xs text-slate-400 shadow-inner">
-            <span className="inline-block h-2 w-2 rounded-full bg-violet-500 animate-pulse" />
-            <span>Sprint 2 — Identity Foundation Live</span>
+        </header>
+        <div
+          className={`${WRAP} grid lg:grid-cols-[6fr_7fr] gap-10 lg:gap-16 items-center pt-8 pb-16 lg:pt-16 lg:pb-28`}
+        >
+          <div className="space-y-7">
+            <h1 className="text-[2.6rem] sm:text-6xl xl:text-7xl font-extrabold tracking-[-0.035em] leading-[0.98] text-balance">
+              Check what people say against real sources
+            </h1>
+            <p className="max-w-md text-lg leading-relaxed text-[#dfe5ff]">
+              Evident marks the factual claims in a speech, podcast or article and tells you which
+              ones hold up, and why.
+            </p>
+            <Link
+              href="/register"
+              className="inline-flex rounded-lg bg-white px-6 py-3.5 font-bold text-[#2340d9] hover:bg-[#e6ebff] transition-colors active:translate-y-px"
+            >
+              Create an account
+            </Link>
           </div>
+          <HeroDemo />
         </div>
       </div>
-    </main>
+
+      <main>
+        <section className={`${WRAP} py-20 lg:py-28 grid lg:grid-cols-[2fr_3fr] gap-10 lg:gap-16`}>
+          <div className="space-y-4">
+            <h2 className={TITLE}>Not everything is simply true or false</h2>
+            <p className="max-w-sm leading-relaxed text-muted">
+              Every claim gets one of six verdicts, with a reason in plain words.
+            </p>
+          </div>
+          <dl className="divide-y divide-line">
+            {VERDICTS.map(([verdict, meaning]) => (
+              <div
+                key={verdict}
+                className="grid sm:grid-cols-[13rem_1fr] gap-x-6 gap-y-1.5 items-center py-4 first:pt-0"
+              >
+                <dt className="flex">
+                  <VerdictBadge verdict={verdict} />
+                </dt>
+                <dd className="text-lg">{meaning}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section className="bg-field">
+          <div className={`${WRAP} py-20 lg:py-28 space-y-12`}>
+            <h2 className={TITLE}>Bring it in the way you have it</h2>
+            <ul className="space-y-8">
+              {INPUTS.map(([icon, name, text]) => (
+                <li
+                  key={name}
+                  className="grid grid-cols-[2.5rem_1fr] md:grid-cols-[2.5rem_16rem_1fr] items-baseline gap-x-4 gap-y-1"
+                >
+                  <Icon name={icon} className="h-7 w-7 self-center text-pen" />
+                  <h3 className="text-2xl font-bold tracking-tight">{name}</h3>
+                  <p className="max-md:col-start-2 text-lg leading-relaxed text-muted">{text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section className={`${WRAP} py-20 lg:py-28 space-y-12`}>
+          <h2 className={TITLE}>How a claim is checked</h2>
+          <ol className="grid md:grid-cols-3 gap-10">
+            {STEPS.map(([title, text], i) => (
+              <li key={title} className="space-y-2">
+                <h3 className="text-xl font-bold tracking-tight">
+                  {i + 1}. {title}
+                </h3>
+                <p className="leading-relaxed text-muted">{text}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="max-w-2xl text-lg leading-relaxed">
+            An AI writes the verdicts and it can be wrong. That is why the sources are always there
+            to open: read them before you rely on a verdict.
+          </p>
+        </section>
+      </main>
+
+      <footer className="border-t border-line">
+        <div className={`${WRAP} py-10 flex flex-wrap items-center justify-between gap-6`}>
+          <Logo />
+          <Link href="/register" className={button.primary}>
+            Create an account
+          </Link>
+        </div>
+      </footer>
+    </div>
   );
 }

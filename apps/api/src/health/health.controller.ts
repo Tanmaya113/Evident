@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, VERSION_NEUTRAL } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { HealthService, type HealthStatus } from './health.service';
@@ -8,11 +8,10 @@ import { HealthService, type HealthStatus } from './health.service';
  *
  * Provides liveness and readiness endpoints for infrastructure monitoring,
  * load balancers, and Docker/Kubernetes health checks.
- *
- * Sprint 1: Infrastructure only.
  */
 @ApiTags('health')
-@Controller('health')
+// Also served without a version, at the path container health checks use
+@Controller({ path: 'health', version: [VERSION_NEUTRAL, '1'] })
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 

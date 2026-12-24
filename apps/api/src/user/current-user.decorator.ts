@@ -7,7 +7,7 @@ export interface RequestUser {
 
 /**
  * CurrentUser decorator — Extracts the user object from the Request context
- * populated by authentication guards (e.g. DevUserGuard).
+ * populated by authentication guards (e.g. JwtAuthGuard).
  */
 export const CurrentUser = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext) => {

@@ -5,9 +5,9 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { ApiResponse } from '@evident/shared';
+import { ApiResponse, SessionReportDto } from '@evident/shared';
 
-import { ReportService, SessionReportDto } from './report.service';
+import { ReportService } from './report.service';
 
 /**
  * PublicController — unauthenticated read-only report access via share token.

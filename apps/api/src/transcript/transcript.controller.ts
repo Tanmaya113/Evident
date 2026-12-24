@@ -27,24 +27,18 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { ApiResponse, TranscriptDto } from '@evident/shared';
 
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser, RequestUser } from '../user/current-user.decorator';
 
 import { TranscriptService } from './transcript.service';
 import { CreateTranscriptDto, UpdateTranscriptDto } from './dtos';
 
-/** Allowed MIME types for transcript file uploads */
-const TRANSCRIPT_MIME_TYPES = new Set([
-  'text/plain',
-  'text/markdown',
-  'text/x-markdown',
-]);
 /** 2 MB limit for transcript file uploads */
 const TRANSCRIPT_MAX_BYTES = 2 * 1024 * 1024;
 
 @ApiTags('transcripts')
 @ApiBearerAuth()
-@UseGuards(DevUserGuard)
+@UseGuards(JwtAuthGuard)
 @Controller({ path: 'sessions/:sessionId/transcript', version: '1' })
 export class TranscriptController {
   constructor(private readonly transcriptService: TranscriptService) {}
@@ -100,9 +94,10 @@ export class TranscriptController {
     if (file.size === 0) {
       throw new BadRequestException('Uploaded file is empty.');
     }
-    if (!TRANSCRIPT_MIME_TYPES.has(file.mimetype)) {
+    // Browsers disagree on the MIME type of .md files, so go by name and content
+    if (!/\.(txt|md)$/i.test(file.originalname) || file.buffer.includes(0)) {
       throw new BadRequestException(
-        `Unsupported file type "${file.mimetype}". Allowed: .txt, .md`,
+        'This is not a text file. Upload a .txt or .md file.',
       );
     }
 

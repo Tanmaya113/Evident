@@ -21,18 +21,19 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { memoryStorage } from 'multer';
 import { ApiResponse, MediaFileDto, MediaType } from '@evident/shared';
 import type { MediaFile } from '@evident/database';
 
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser, RequestUser } from '../user/current-user.decorator';
 
 import { MediaService } from './media.service';
 
 @ApiTags('media')
 @ApiBearerAuth()
-@UseGuards(DevUserGuard)
+@UseGuards(JwtAuthGuard)
 @Controller({ path: 'sessions/:sessionId/media', version: '1' })
 export class MediaController {
   constructor(private readonly mediaService: MediaService) {}
@@ -40,6 +41,7 @@ export class MediaController {
   // ─── POST /sessions/:sessionId/media ──────────────────────────────────────
 
   @Post()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Upload media file',
     description:

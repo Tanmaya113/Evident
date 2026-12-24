@@ -44,10 +44,9 @@ export class SessionRepository {
   /**
    * List all non-deleted sessions belonging to a user, ordered by most recent first.
    */
-  async findAllByUserId(userId: string): Promise<SessionWithRelations[]> {
+  async findAllByUserId(userId: string): Promise<Session[]> {
     return prisma.session.findMany({
       where: { userId, deletedAt: null },
-      include: { timelineEvents: true, mediaFiles: true },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -87,14 +86,39 @@ export class SessionRepository {
     });
   }
 
-  /**
-   * Soft-delete a session by setting deletedAt.
-   */
-  async softDelete(id: string): Promise<void> {
-    await prisma.session.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+  /** A finished check completes every session that is not an open live one. */
+  async markChecked(sessionId: string): Promise<void> {
+    await prisma.session.updateMany({
+      where: {
+        id: sessionId,
+        sessionType: { not: 'LIVE' },
+        status: { in: ['DRAFT', 'ACTIVE', 'FAILED'] },
+      },
+      data: { status: 'COMPLETED', completedAt: new Date() },
     });
+  }
+
+  /**
+   * Empty the transcript of a completed session when its owner turned
+   * "Store transcripts" off.
+   * The row stays because verified claims reference it.
+   */
+  async clearTranscriptIfNotSaved(sessionId: string): Promise<void> {
+    await prisma.transcript.updateMany({
+      where: {
+        sessionId,
+        session: {
+          status: 'COMPLETED',
+          user: { privacyProfile: { saveTranscripts: false } },
+        },
+      },
+      data: { content: '', wordCount: 0 },
+    });
+  }
+
+  /** Permanently delete a session; everything attached to it cascades. */
+  async delete(id: string): Promise<void> {
+    await prisma.session.delete({ where: { id } });
   }
 
   /**

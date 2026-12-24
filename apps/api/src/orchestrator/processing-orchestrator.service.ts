@@ -2,7 +2,13 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { prisma } from '@evident/database';
 import { ProcessingStatus, TimelineEventType } from '@evident/shared';
 
@@ -10,11 +16,26 @@ import { SpeechService } from '../speech/speech.service';
 import { TranscriptService } from '../transcript/transcript.service';
 import { VerificationService } from '../verification/verification.service';
 import { SessionService } from '../session/session.service';
+import { UserService } from '../user/user.service';
 import { StorageProvider } from '../storage/storage.types';
 import {
   TranscriptionJobData,
   VerificationJobData,
 } from '../queue/interfaces/job.interface';
+
+/** What went wrong, in words that help the user; details go to the log. */
+function userMessage(error: Error): string {
+  if (error instanceof HttpException && error.getStatus() < 500) {
+    return error.message;
+  }
+  if (/quota|rate.?limit|429|RESOURCE_EXHAUSTED/i.test(error.message)) {
+    return 'The AI service has reached its usage limit. Try again later.';
+  }
+  if (/api.?key|unauthori[sz]ed|permission|\b40[13]\b/i.test(error.message)) {
+    return "The AI service rejected this server's key. The administrator needs to fix it.";
+  }
+  return 'Something went wrong while processing. Please try again.';
+}
 
 @Injectable()
 export class ProcessingOrchestratorService {
@@ -25,12 +46,13 @@ export class ProcessingOrchestratorService {
     private readonly transcriptService: TranscriptService,
     private readonly verificationService: VerificationService,
     private readonly sessionService: SessionService,
+    private readonly userService: UserService,
     @Inject('STORAGE_PROVIDER') private readonly storage: StorageProvider,
   ) {}
 
   /**
-   * Execute background transcription for an audio or video file,
-   * then automatically proceed to verification.
+   * Execute background transcription for an audio or video file.
+   * The queue continues with verification once this succeeds.
    */
   async processTranscription(data: TranscriptionJobData): Promise<void> {
     const { sessionId, userId, mediaFileId, storageKey } = data;
@@ -48,7 +70,7 @@ export class ProcessingOrchestratorService {
     await this.sessionService.addTimelineEntry(
       sessionId,
       TimelineEventType.TRANSCRIPTION_STARTED,
-      'Audio/Video transcription started.',
+      'Transcription started.',
     );
 
     // 2. Read media bytes from the configured storage backend
@@ -69,11 +91,17 @@ export class ProcessingOrchestratorService {
         tempFilePath,
       );
 
+      if (!result.content.trim()) {
+        throw new BadRequestException('No speech was found in this recording.');
+      }
+
       // 4. Save transcript
-      await this.transcriptService.upsertTranscript(sessionId, userId, {
-        content: result.content,
-        language: result.language,
-      });
+      await this.transcriptService.upsertTranscript(
+        sessionId,
+        userId,
+        { content: result.content, language: result.language },
+        { fromJob: true },
+      );
 
       await this.sessionService.addTimelineEntry(
         sessionId,
@@ -86,8 +114,32 @@ export class ProcessingOrchestratorService {
         .catch(() => undefined);
     }
 
-    // 5. Automatically proceed to verification
-    await this.processVerification({ sessionId, userId });
+    await this.discardRecordingIfNotSaved(data);
+  }
+
+  /**
+   * Honour "Keep recordings: off": the file is only needed until its
+   * transcription succeeded or finally failed. A failed deletion must not fail the whole job.
+   */
+  private async discardRecordingIfNotSaved(
+    data: TranscriptionJobData,
+  ): Promise<void> {
+    try {
+      const privacy = await this.userService.getPrivacyProfile(data.userId);
+      if (privacy.saveRecordings) return;
+
+      await this.storage.delete(data.storageKey);
+      await prisma.mediaFile.deleteMany({ where: { id: data.mediaFileId } });
+      await this.sessionService.addTimelineEntry(
+        data.sessionId,
+        TimelineEventType.MEDIA_REMOVED,
+        'Recording deleted (your privacy setting).',
+      );
+    } catch (err) {
+      this.logger.error(
+        `Could not discard recording ${data.mediaFileId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   /**
@@ -106,19 +158,21 @@ export class ProcessingOrchestratorService {
       60,
       null,
     );
-    await this.sessionService.addTimelineEntry(
-      sessionId,
-      TimelineEventType.VERIFICATION_QUEUED,
-      'Verification pipeline queued for execution.',
-    );
-
     // 2. Run Evidence Verification Pipeline
     const verifiedClaims = await this.verificationService.verifySession(
       sessionId,
       userId,
+      (done, total) =>
+        this.updateSessionProgress(
+          sessionId,
+          ProcessingStatus.VERIFYING,
+          60 + Math.round((done / total) * 35),
+          null,
+        ),
     );
 
     // 3. Complete pipeline: status COMPLETED, progress 100%
+    await this.sessionService.finishCheck(sessionId);
     await this.updateSessionProgress(
       sessionId,
       ProcessingStatus.COMPLETED,
@@ -138,12 +192,16 @@ export class ProcessingOrchestratorService {
   async handleProcessingFailure(
     sessionId: string,
     error: Error,
+    transcription?: TranscriptionJobData,
   ): Promise<void> {
-    const errorMessage =
-      error?.message || 'Background processing encountered a critical failure.';
     this.logger.error(
-      `[Orchestrator] Processing failed for session ${sessionId}: ${errorMessage}`,
+      `[Orchestrator] Processing failed for session ${sessionId}: ${error.message}`,
     );
+    const errorMessage = userMessage(error);
+    // There is no retry for a recording, so it must not outlive the failure
+    if (transcription) {
+      await this.discardRecordingIfNotSaved(transcription);
+    }
 
     await this.updateSessionProgress(
       sessionId,
@@ -155,7 +213,7 @@ export class ProcessingOrchestratorService {
     await this.sessionService.addTimelineEntry(
       sessionId,
       TimelineEventType.VERIFICATION_FAILED,
-      `Processing failed: ${errorMessage}`,
+      errorMessage,
     );
   }
 

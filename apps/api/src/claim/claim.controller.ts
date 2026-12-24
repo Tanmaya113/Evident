@@ -2,7 +2,7 @@ import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
 import { ApiResponse as ApiEnvelope } from '@evident/shared';
 
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../user/current-user.decorator';
 
 import { ClaimService } from './claim.service';
@@ -10,7 +10,7 @@ import { ClaimWithRelations } from './claim.repository';
 
 @ApiTags('Claims')
 @Controller({ version: '1' })
-@UseGuards(DevUserGuard)
+@UseGuards(JwtAuthGuard)
 export class ClaimController {
   constructor(private readonly claimService: ClaimService) {}
 

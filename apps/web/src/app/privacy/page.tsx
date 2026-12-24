@@ -1,271 +1,164 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import React, { useCallback, useEffect, useState } from 'react';
+import { PrivacyProfileDto } from '@evident/shared';
 
+import ActionForm from '../../components/action-form';
+import AppPage from '../../components/app-page';
+import Field from '../../components/field';
+import { button, downloadJson, h1, Loading, Notice } from '../../components/ui';
 import { api } from '../../lib/api';
+import { errorText } from '../../lib/errors';
 
-export default function Privacy() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+function Choice({
+  title,
+  text,
+  checked,
+  onChange,
+}: {
+  title: string;
+  text: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-start gap-3 cursor-pointer">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 h-5 w-5 accent-pen-solid flex-shrink-0"
+      />
+      <span>
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm leading-relaxed text-muted">{text}</span>
+      </span>
+    </label>
+  );
+}
 
-  // Form states
-  const [saveRecordings, setSaveRecordings] = useState(false);
-  const [saveTranscripts, setSaveTranscripts] = useState(true);
-  const [analyticsConsent, setAnalyticsConsent] = useState(false);
-  const [retentionDays, setRetentionDays] = useState(30);
+export default function PrivacyPage() {
+  const [profile, setProfile] = useState<PrivacyProfileDto | null>(null);
+  const [days, setDays] = useState('');
+  const [password, setPassword] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoadError(null);
     api
       .getPrivacy()
       .then((res) => {
-        if (res.success) {
-          setSaveRecordings(res.data.saveRecordings);
-          setSaveTranscripts(res.data.saveTranscripts);
-          setAnalyticsConsent(res.data.analyticsConsent);
-          setRetentionDays(res.data.retentionDays);
-        } else {
-          setError('Failed to retrieve privacy configuration');
-        }
+        setProfile(res.data);
+        setDays(String(res.data.retentionDays));
       })
-      .catch((err: Error) => {
-        setError(err.message || 'An error occurred while loading privacy profile');
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+      .catch((err: unknown) =>
+        setLoadError(errorText(err, 'Your privacy settings could not be loaded.')),
+      );
   }, []);
+  useEffect(load, [load]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    setSuccess(false);
-
-    try {
-      const res = await api.updatePrivacy({
-        saveRecordings,
-        saveTranscripts,
-        analyticsConsent,
-        retentionDays,
-      });
-
-      if (res.success) {
-        setSuccess(true);
-        setTimeout(() => setSuccess(false), 3000);
-      } else {
-        setError('Failed to update privacy profile.');
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to save privacy profile.';
-      setError(msg);
-    } finally {
-      setSaving(false);
-    }
+  const handleDelete = async () => {
+    if (!confirm('Delete your account and all your sessions for good?')) return;
+    await api.deleteAccount(password);
+    window.location.assign('/');
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      {/* Header */}
-      <header className="border-b border-slate-800/80 bg-slate-900/50 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center font-bold text-white shadow-lg shadow-violet-500/20">
-              E
-            </div>
-            <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
-              Evident
-            </span>
-          </div>
-
-          <nav className="flex items-center space-x-1">
-            <Link
-              href="/dashboard"
-              className="px-3 py-2 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 text-sm font-medium transition-colors"
-            >
-              Dashboard
-            </Link>
-            <Link
-              href="/settings"
-              className="px-3 py-2 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 text-sm font-medium transition-colors"
-            >
-              Settings
-            </Link>
-            <Link
-              href="/privacy"
-              className="px-3 py-2 rounded-lg bg-slate-800 text-slate-100 text-sm font-medium transition-colors"
-            >
-              Privacy
-            </Link>
-          </nav>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="space-y-6">
+    <AppPage active="/privacy">
+      <div className="max-w-4xl space-y-8">
+        <h1 className={h1}>Privacy</h1>
+        {loadError ? (
+          <Notice tone="error">
+            <span>{loadError}</span>
+            <button type="button" onClick={load} className={button.secondary}>
+              Try again
+            </button>
+          </Notice>
+        ) : !profile ? (
+          <Loading text="Loading privacy settings…" />
+        ) : (
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-white">Privacy Controls</h1>
-            <p className="text-slate-400 text-sm mt-1">
-              Configure user data retention, voice recording preferences, and compliance consent.
-            </p>
+            <ActionForm
+              title="What is kept"
+              submitLabel="Save"
+              success="Saved. This applies to checks from now on."
+              onSubmit={async () => {
+                await api.updatePrivacy({
+                  saveRecordings: profile.saveRecordings,
+                  saveTranscripts: profile.saveTranscripts,
+                  ...(profile.retentionEnforced ? { retentionDays: Number(days) } : {}),
+                });
+              }}
+            >
+              <Choice
+                title="Keep recordings"
+                text="If off, an uploaded file is deleted as soon as it has been turned into text."
+                checked={profile.saveRecordings}
+                onChange={(saveRecordings) => setProfile({ ...profile, saveRecordings })}
+              />
+              <Choice
+                title="Keep the full text"
+                text="If off, the text is deleted when a check finishes or a live session ends. The claims and verdicts stay."
+                checked={profile.saveTranscripts}
+                onChange={(saveTranscripts) => setProfile({ ...profile, saveTranscripts })}
+              />
+              {profile.retentionEnforced ? (
+                <Field
+                  label="Delete sessions after this many days"
+                  type="number"
+                  min={1}
+                  max={3650}
+                  required
+                  value={days}
+                  onChange={setDays}
+                />
+              ) : (
+                <p className="text-sm text-muted">
+                  Sessions are kept until you delete them. This server does not delete old ones by
+                  itself.
+                </p>
+              )}
+            </ActionForm>
+
+            <ActionForm
+              title="Who sees your content"
+              submitLabel="Download my data"
+              success="Your data was downloaded."
+              onSubmit={async () =>
+                downloadJson('evident-data.json', (await api.exportData()).data)
+              }
+            >
+              <p className="leading-relaxed">
+                Your text and recordings go to the AI service this server uses, and search words
+                from each claim go to Wikipedia. In live mode, your browser may send the microphone
+                sound to its own speech service. Reports are private until you create a link.
+              </p>
+              <p className="leading-relaxed">
+                You can download everything stored about you as a JSON file. Recordings are listed
+                in it but not included.
+              </p>
+            </ActionForm>
+
+            <ActionForm
+              title="Delete account"
+              text="Deletes your account, sessions, files and shared links. This cannot be undone."
+              submitLabel="Delete my account"
+              success=""
+              danger
+              onSubmit={handleDelete}
+            >
+              <Field
+                label="Your password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={setPassword}
+              />
+            </ActionForm>
           </div>
-
-          {loading ? (
-            <div className="flex flex-col items-center justify-center h-[50vh] space-y-4">
-              <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-violet-500"></div>
-              <p className="text-slate-400 text-sm">Loading privacy configurations...</p>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {error && (
-                <div className="p-4 bg-red-950/30 border border-red-800/50 rounded-xl text-red-200 text-sm flex items-center space-x-2">
-                  <span>⚠️</span>
-                  <span>{error}</span>
-                </div>
-              )}
-
-              {success && (
-                <div className="p-4 bg-emerald-950/30 border border-emerald-800/50 rounded-xl text-emerald-200 text-sm flex items-center space-x-2 animate-bounce">
-                  <span>✨</span>
-                  <span>Privacy profile saved successfully!</span>
-                </div>
-              )}
-
-              <div className="bg-slate-900 border border-slate-800/80 rounded-2xl p-6 shadow-xl space-y-6">
-                <h2 className="text-lg font-bold text-white border-b border-slate-800/80 pb-2">
-                  Consent & Recordings
-                </h2>
-
-                {/* Switch 1: Save Recordings */}
-                <div className="flex items-center justify-between p-4 bg-slate-950/40 border border-slate-800 rounded-xl">
-                  <div className="space-y-0.5">
-                    <label
-                      htmlFor="saveRecordings"
-                      className="text-sm font-semibold text-slate-200 block cursor-pointer"
-                    >
-                      Store Audio Recordings
-                    </label>
-                    <span className="text-[10px] text-slate-500 max-w-md block">
-                      Save conversation audio files on Object Storage to enable replay. Leaving this
-                      disabled performs reasoning in-memory without saving audio files.
-                    </span>
-                  </div>
-                  <input
-                    id="saveRecordings"
-                    type="checkbox"
-                    checked={saveRecordings}
-                    onChange={(e) => setSaveRecordings(e.target.checked)}
-                    className="w-5 h-5 accent-violet-600 rounded bg-slate-950 border-slate-800 cursor-pointer"
-                  />
-                </div>
-
-                {/* Switch 2: Save Transcripts */}
-                <div className="flex items-center justify-between p-4 bg-slate-950/40 border border-slate-800 rounded-xl">
-                  <div className="space-y-0.5">
-                    <label
-                      htmlFor="saveTranscripts"
-                      className="text-sm font-semibold text-slate-200 block cursor-pointer"
-                    >
-                      Store Verifiable Transcripts
-                    </label>
-                    <span className="text-[10px] text-slate-500 max-w-md block">
-                      Retain generated text transcripts of claims inside PostgreSQL. If disabled,
-                      transcripts are deleted instantly once the session finishes.
-                    </span>
-                  </div>
-                  <input
-                    id="saveTranscripts"
-                    type="checkbox"
-                    checked={saveTranscripts}
-                    onChange={(e) => setSaveTranscripts(e.target.checked)}
-                    className="w-5 h-5 accent-violet-600 rounded bg-slate-950 border-slate-800 cursor-pointer"
-                  />
-                </div>
-
-                {/* Switch 3: Analytics */}
-                <div className="flex items-center justify-between p-4 bg-slate-950/40 border border-slate-800 rounded-xl">
-                  <div className="space-y-0.5">
-                    <label
-                      htmlFor="analyticsConsent"
-                      className="text-sm font-semibold text-slate-200 block cursor-pointer"
-                    >
-                      Anonymous Telemetry
-                    </label>
-                    <span className="text-[10px] text-slate-500 max-w-md block">
-                      Allow sending anonymous diagnostics and model processing durations to help
-                      optimize AI Gateway routing latency.
-                    </span>
-                  </div>
-                  <input
-                    id="analyticsConsent"
-                    type="checkbox"
-                    checked={analyticsConsent}
-                    onChange={(e) => setAnalyticsConsent(e.target.checked)}
-                    className="w-5 h-5 accent-violet-600 rounded bg-slate-950 border-slate-800 cursor-pointer"
-                  />
-                </div>
-
-                {/* Number Input: Data Retention */}
-                <div className="space-y-2 p-4 bg-slate-950/40 border border-slate-800 rounded-xl">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="space-y-0.5">
-                      <label
-                        htmlFor="retentionDays"
-                        className="text-sm font-semibold text-slate-200 block cursor-pointer"
-                      >
-                        Data Retention Period (Days)
-                      </label>
-                      <span className="text-[10px] text-slate-500 max-w-md block">
-                        The Privacy Engine will automatically purge recordings and session histories
-                        older than this threshold. (Max: 3650 days / 10 years).
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <input
-                        id="retentionDays"
-                        type="number"
-                        min="1"
-                        max="3650"
-                        value={retentionDays}
-                        onChange={(e) => setRetentionDays(parseInt(e.target.value) || 30)}
-                        className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-center text-slate-200 text-sm w-24 focus:outline-none focus:border-violet-500"
-                      />
-                      <span className="text-xs text-slate-400">days</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Submit Buttons */}
-              <div className="flex justify-end gap-3">
-                <Link
-                  href="/dashboard"
-                  className="px-5 py-2.5 bg-slate-900 border border-slate-800 hover:bg-slate-850 hover:border-slate-700 text-slate-400 font-medium rounded-xl text-sm transition-colors"
-                >
-                  Cancel
-                </Link>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-6 py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50 text-white font-semibold rounded-xl text-sm transition-all shadow-lg shadow-violet-600/25 flex items-center justify-center space-x-2"
-                >
-                  {saving ? (
-                    <>
-                      <span className="animate-spin rounded-full h-4 w-4 border-2 border-t-transparent border-white"></span>
-                      <span>Saving Profile...</span>
-                    </>
-                  ) : (
-                    <span>Save Privacy Settings</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      </main>
-    </div>
+        )}
+      </div>
+    </AppPage>
   );
 }

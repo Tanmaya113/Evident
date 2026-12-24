@@ -1,11 +1,14 @@
-import { Injectable } from '@nestjs/common';
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
+  Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { TimelineEntry, TimelineEventType } from '@evident/database';
+import { Session, TimelineEntry, TimelineEventType } from '@evident/database';
 import { SessionStatus } from '@evident/shared';
+
+import { StorageProvider } from '../storage/storage.types';
 
 import { SessionRepository, SessionWithRelations } from './session.repository';
 import { CreateSessionDto, UpdateSessionDto } from './dtos';
@@ -16,17 +19,25 @@ import { CreateSessionDto, UpdateSessionDto } from './dtos';
  * State machine (per implementation plan):
  *   DRAFT  → ACTIVE
  *   ACTIVE → COMPLETED | FAILED
- *   COMPLETED → ARCHIVED
+ *   COMPLETED | FAILED → ARCHIVED
+ *   ARCHIVED → COMPLETED (restore)
+ *
+ * Sessions other than live ones become COMPLETED when a check finishes.
  */
 const VALID_TRANSITIONS: Partial<Record<SessionStatus, SessionStatus[]>> = {
   [SessionStatus.DRAFT]: [SessionStatus.ACTIVE],
   [SessionStatus.ACTIVE]: [SessionStatus.COMPLETED, SessionStatus.FAILED],
   [SessionStatus.COMPLETED]: [SessionStatus.ARCHIVED],
+  [SessionStatus.FAILED]: [SessionStatus.ARCHIVED],
+  [SessionStatus.ARCHIVED]: [SessionStatus.COMPLETED],
 };
 
 @Injectable()
 export class SessionService {
-  constructor(private readonly sessionRepository: SessionRepository) {}
+  constructor(
+    private readonly sessionRepository: SessionRepository,
+    @Inject('STORAGE_PROVIDER') private readonly storage: StorageProvider,
+  ) {}
 
   /**
    * Create a new session for a user.
@@ -56,7 +67,7 @@ export class SessionService {
   /**
    * Return all sessions for a user.
    */
-  async getSessions(userId: string): Promise<SessionWithRelations[]> {
+  async getSessions(userId: string): Promise<Session[]> {
     return this.sessionRepository.findAllByUserId(userId);
   }
 
@@ -126,8 +137,9 @@ export class SessionService {
       if (dto.status === SessionStatus.ACTIVE) {
         updateData['startedAt'] = new Date();
       } else if (
-        dto.status === SessionStatus.COMPLETED ||
-        dto.status === SessionStatus.FAILED
+        (dto.status === SessionStatus.COMPLETED ||
+          dto.status === SessionStatus.FAILED) &&
+        !session.completedAt // restoring keeps the original date
       ) {
         updateData['completedAt'] = new Date();
       }
@@ -147,19 +159,33 @@ export class SessionService {
       message: timelineMessages.join(' '),
     };
 
-    return this.sessionRepository.updateSession(
+    const updated = await this.sessionRepository.updateSession(
       sessionId,
       updateData,
       timelineEntry,
     );
+    if (dto.status === SessionStatus.COMPLETED) {
+      await this.sessionRepository.clearTranscriptIfNotSaved(sessionId);
+    }
+    return updated;
   }
 
   /**
-   * Soft-delete a session. Enforces ownership.
+   * Permanently delete a session with its files. Enforces ownership.
    */
   async deleteSession(sessionId: string, userId: string): Promise<void> {
-    await this.getSession(sessionId, userId); // ownership check
-    await this.sessionRepository.softDelete(sessionId);
+    const session = await this.getSession(sessionId, userId); // ownership check
+    // Files first: once the row is gone their keys are unrecoverable
+    for (const media of session.mediaFiles) {
+      await this.storage.delete(media.storageKey);
+    }
+    await this.sessionRepository.delete(sessionId);
+  }
+
+  /** Record that a check finished, and drop the transcript if not wanted. */
+  async finishCheck(sessionId: string): Promise<void> {
+    await this.sessionRepository.markChecked(sessionId);
+    await this.sessionRepository.clearTranscriptIfNotSaved(sessionId);
   }
 
   /**

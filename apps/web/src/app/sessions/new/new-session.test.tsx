@@ -8,9 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import NewSessionPage from './page';
 
 /**
- * Component tests for the New Session page.
- * Verifies the Phase-1 requirement: the Live session type is disabled
- * with a "Coming soon" badge, and that valid submissions create a session.
+ * Component tests for the New Session page: choosing a type, and creating a session from it.
  */
 
 const createSessionMock = vi.fn();
@@ -45,22 +43,27 @@ describe('New Session page', () => {
     expect(screen.getByText('Transcript')).toBeInTheDocument();
   });
 
-  it('disables the Live option with a "Coming soon" badge (Phase 1)', () => {
+  it('lets the user pick a Live session', async () => {
+    const user = userEvent.setup();
     render(<NewSessionPage />);
 
     const liveCard = screen.getByText('Live').closest('button') as HTMLButtonElement;
-    expect(liveCard).toBeDisabled();
-    expect(screen.getByText('Coming soon')).toBeInTheDocument();
+    await user.click(liveCard);
+    expect(liveCard).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('disables the submit button until a title and type are provided', () => {
+  it('names the session itself when no title is given', async () => {
+    createSessionMock.mockResolvedValue({ success: true, data: { id: 'created-2' } });
     render(<NewSessionPage />);
 
-    const submit = screen.getByRole('button', { name: /Create Session/i });
-    expect(submit).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: /Create Session/i }));
 
-    // Fill title but no type — still disabled
-    // (type must be selected via a clickable card)
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith('/sessions/created-2'));
+    expect(createSessionMock).toHaveBeenCalledWith({
+      title: expect.stringMatching(/^Transcript, /) as string,
+      description: undefined,
+      sessionType: 'TRANSCRIPT',
+    });
   });
 
   it('allows selecting Video, entering a title, and submitting', async () => {

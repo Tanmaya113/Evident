@@ -9,7 +9,7 @@
     ]
   },
   "name": "evident",
-  "version": "0.0.1",
+  "version": "2.0.0",
   "private": true,
   "description": "Evident — AI-powered evidence-based claim verification platform",
   "scripts": {

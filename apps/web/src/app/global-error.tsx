@@ -1,9 +1,12 @@
 'use client';
 
-/**
- * Global error boundary for the Next.js App Router.
- * Must be a Client Component — it catches runtime errors in the app.
- */
+import React from 'react';
+
+import { button, h1 } from '../components/ui';
+
+import './globals.css';
+
+/** Shown when a page crashes. It replaces the root layout, hence the html tag. */
 export default function GlobalError({
   error,
   reset,
@@ -13,20 +16,15 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en">
-      <body className="flex min-h-screen flex-col items-center justify-center bg-neutral-950 text-white">
-        <div className="text-center">
-          <p className="text-sm font-medium uppercase tracking-widest text-red-500">Error</p>
-          <h1 className="mt-2 text-4xl font-bold text-white">Something went wrong</h1>
-          <p className="mt-4 text-neutral-400">
-            {error.digest !== null ? `Error ID: ${error.digest}` : 'An unexpected error occurred.'}
-          </p>
-          <button
-            onClick={reset}
-            className="mt-8 inline-block rounded-lg bg-white px-6 py-3 text-sm font-medium text-neutral-950 transition hover:bg-neutral-200"
-          >
-            Try Again
-          </button>
-        </div>
+      <body className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center font-sans">
+        <h1 className={h1}>Something went wrong</h1>
+        <p className="text-muted">
+          This page stopped working. Your saved sessions are not affected.
+        </p>
+        {error.digest && <p className="text-sm text-muted">Error ID: {error.digest}</p>}
+        <button type="button" onClick={reset} className={button.primary}>
+          Try again
+        </button>
       </body>
     </html>
   );

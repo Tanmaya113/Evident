@@ -1,6 +1,6 @@
 {
   "name": "@evident/shared",
-  "version": "0.0.1",
+  "version": "2.0.0",
   "private": true,
   "description": "Shared utilities, enums, domain types, DTOs, and Zod schemas for the Evident platform",
   "license": "UNLICENSED",

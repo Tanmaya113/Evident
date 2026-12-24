@@ -25,7 +25,6 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -134,6 +133,23 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     if: github.event_name == 'push'
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: evident
+          POSTGRES_PASSWORD: evident_password
+          POSTGRES_DB: evident_e2e
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    env:
+      DATABASE_URL: postgresql://evident:evident_password@localhost:5432/evident_e2e
+      EVIDENCE_SEARCH_ENABLED: 'false'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -153,15 +169,23 @@ jobs:
       - name: Install Playwright browsers
         run: pnpm --filter @evident/web exec playwright install --with-deps chromium
 
-      - name: Build web app
-        run: pnpm turbo run build --filter=@evident/web
+      - name: Build apps
+        run: pnpm turbo run build --filter=@evident/web --filter=@evident/api
         env:
           NEXT_PUBLIC_API_URL: http://localhost:4000
 
+      - name: Migrate database and start API
+        run: |
+          pnpm --filter @evident/database exec prisma migrate deploy
+          (cd apps/api && node dist/main > api.log 2>&1 &)
+          timeout 60 sh -c 'until curl -sf http://localhost:4000/api/health; do sleep 1; done' || { cat apps/api/api.log; exit 1; }
+
+      # Only Chromium is installed above
       - name: Run E2E tests
-        run: pnpm --filter @evident/web test:e2e
+        run: pnpm --filter @evident/web test:e2e --project=chromium
         env:
           CI: true
+          E2E_API: true
           BASE_URL: http://localhost:3000
 
       - name: Upload Playwright report

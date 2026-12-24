@@ -21,7 +21,7 @@ import {
 } from '@nestjs/swagger';
 import { ApiResponse, SessionDto, TimelineEntryDto } from '@evident/shared';
 
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser, RequestUser } from '../user/current-user.decorator';
 
 import { SessionService } from './session.service';
@@ -29,7 +29,7 @@ import { CreateSessionDto, UpdateSessionDto } from './dtos';
 
 @ApiTags('sessions')
 @ApiBearerAuth()
-@UseGuards(DevUserGuard)
+@UseGuards(JwtAuthGuard)
 @Controller({ path: 'sessions', version: '1' })
 export class SessionController {
   constructor(private readonly sessionService: SessionService) {}
@@ -92,7 +92,7 @@ export class SessionController {
     summary: 'Update a session',
     description:
       'Updates session title, description, or status. Status changes follow the approved state machine: ' +
-      'DRAFT→ACTIVE, ACTIVE→COMPLETED|FAILED, COMPLETED→ARCHIVED.',
+      'DRAFT→ACTIVE, ACTIVE→COMPLETED|FAILED, COMPLETED|FAILED→ARCHIVED, ARCHIVED→COMPLETED.',
   })
   @ApiParam({ name: 'id', description: 'Session CUID' })
   @ApiOkResponse({ description: 'Session updated successfully.' })
@@ -112,7 +112,7 @@ export class SessionController {
   @ApiOperation({
     summary: 'Delete a session',
     description:
-      'Soft-deletes the session. The record is retained but hidden from queries.',
+      'Permanently deletes the session with its transcript, claims and media files.',
   })
   @ApiParam({ name: 'id', description: 'Session CUID' })
   @ApiNoContentResponse({ description: 'Session deleted successfully.' })

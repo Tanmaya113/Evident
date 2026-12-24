@@ -157,6 +157,40 @@ describe('ReportService', () => {
       );
     });
 
+    it.each([
+      [['TRUE', 'TRUE'], 'TRUE'],
+      [['TRUE', 'FALSE'], 'PARTLY_TRUE'],
+      [['MISLEADING', 'MISLEADING'], 'MISLEADING'],
+      [['FALSE', 'FALSE'], 'FALSE'],
+      [['FALSE', 'FALSE', 'FALSE', 'TRUE'], 'MISLEADING'],
+      [['TRUE', 'NOT_ENOUGH_EVIDENCE'], 'TRUE'],
+      [
+        ['TRUE', 'NOT_ENOUGH_EVIDENCE', 'NOT_ENOUGH_EVIDENCE'],
+        'NOT_ENOUGH_EVIDENCE',
+      ],
+    ])('summarises %j as %s', async (verdicts, expected) => {
+      mockClaimRepository.findAllBySessionId.mockResolvedValue(
+        verdicts.map((verdict, i) =>
+          makeClaim({
+            id: `clm_${i}`,
+            verification: makeVerification({ verdict }),
+          }),
+        ),
+      );
+      const report = await service.getReport('ses_1', ownerId);
+      expect(report.summary.overallVerdict).toBe(expected);
+    });
+
+    it('flags demo verdicts', async () => {
+      mockClaimRepository.findAllBySessionId.mockResolvedValue([
+        makeClaim({
+          verification: makeVerification({ explanation: 'Demo answer: yes.' }),
+        }),
+      ]);
+      const report = await service.getReport('ses_1', ownerId);
+      expect(report.demo).toBe(true);
+    });
+
     it('maps evidence into verification results', async () => {
       mockClaimRepository.findAllBySessionId.mockResolvedValue([
         makeClaim({ verification: makeVerification() }),

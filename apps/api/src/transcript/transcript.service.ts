@@ -1,10 +1,11 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { Transcript } from '@evident/database';
-import { TimelineEventType, SessionStatus } from '@evident/shared';
+import { isBusy, TimelineEventType, SessionStatus } from '@evident/shared';
 
 import { SessionService } from '../session/session.service';
 
@@ -27,9 +28,14 @@ export class TranscriptService {
     sessionId: string,
     userId: string,
     dto: CreateTranscriptDto,
+    { fromJob = false } = {},
   ): Promise<Transcript> {
     const session = await this.sessionService.getSession(sessionId, userId);
     this.assertSessionAcceptsMedia(session.status as SessionStatus);
+    if (!fromJob) this.assertNotBusy(session.processingStatus);
+    if (!dto.content.trim()) {
+      throw new BadRequestException('The transcript is empty.');
+    }
 
     const wordCount = this.countWords(dto.content);
 
@@ -42,10 +48,22 @@ export class TranscriptService {
     await this.sessionService.addTimelineEntry(
       sessionId,
       TimelineEventType.TRANSCRIPT_ADDED,
-      `Transcript added/updated (${wordCount.toLocaleString()} words).`,
+      `Transcript saved (${wordCount.toLocaleString()} words).`,
     );
 
     return transcript;
+  }
+
+  /**
+   * Add text to the end of the transcript, creating it when missing.
+   * Callers must have checked ownership and session state.
+   */
+  async appendTranscript(sessionId: string, text: string): Promise<Transcript> {
+    return this.transcriptRepository.append(
+      sessionId,
+      text,
+      this.countWords(text),
+    );
   }
 
   /**
@@ -56,9 +74,7 @@ export class TranscriptService {
     const transcript =
       await this.transcriptRepository.findBySessionId(sessionId);
     if (!transcript) {
-      throw new NotFoundException(
-        `No transcript found for session ${sessionId}.`,
-      );
+      throw new NotFoundException('This session has no transcript.');
     }
     return transcript;
   }
@@ -73,12 +89,11 @@ export class TranscriptService {
   ): Promise<Transcript> {
     const session = await this.sessionService.getSession(sessionId, userId);
     this.assertSessionAcceptsMedia(session.status as SessionStatus);
+    this.assertNotBusy(session.processingStatus);
 
     const existing = await this.transcriptRepository.findBySessionId(sessionId);
     if (!existing) {
-      throw new NotFoundException(
-        `No transcript found for session ${sessionId}.`,
-      );
+      throw new NotFoundException('This session has no transcript.');
     }
 
     const newContent = dto.content ?? existing.content;
@@ -98,7 +113,7 @@ export class TranscriptService {
     await this.sessionService.addTimelineEntry(
       sessionId,
       TimelineEventType.TRANSCRIPT_ADDED,
-      `Transcript updated (${wordCount.toLocaleString()} words).`,
+      `Transcript saved (${wordCount.toLocaleString()} words).`,
     );
 
     return updated;
@@ -108,12 +123,11 @@ export class TranscriptService {
    * Delete the transcript for a session.
    */
   async deleteTranscript(sessionId: string, userId: string): Promise<void> {
-    await this.sessionService.getSession(sessionId, userId); // ownership check
+    const session = await this.sessionService.getSession(sessionId, userId);
+    this.assertNotBusy(session.processingStatus);
     const existing = await this.transcriptRepository.findBySessionId(sessionId);
     if (!existing) {
-      throw new NotFoundException(
-        `No transcript found for session ${sessionId}.`,
-      );
+      throw new NotFoundException('This session has no transcript.');
     }
     await this.transcriptRepository.delete(sessionId);
   }
@@ -122,6 +136,14 @@ export class TranscriptService {
 
   private countWords(text: string): number {
     return text.trim().split(/\s+/).filter(Boolean).length;
+  }
+
+  private assertNotBusy(processingStatus: string): void {
+    if (isBusy(processingStatus)) {
+      throw new ConflictException(
+        'Wait until the current check has finished before changing the transcript.',
+      );
+    }
   }
 
   private assertSessionAcceptsMedia(status: SessionStatus): void {

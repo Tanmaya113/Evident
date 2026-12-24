@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 import { TranscriptController } from './transcript.controller';
 import { TranscriptService } from './transcript.service';
@@ -37,7 +37,7 @@ describe('TranscriptController', () => {
         { provide: TranscriptService, useValue: mockTranscriptService },
       ],
     })
-      .overrideGuard(DevUserGuard)
+      .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

@@ -73,6 +73,11 @@ export enum ProcessingStatus {
   FAILED = 'FAILED',
 }
 
+/** Whether background work is queued or running for a session. */
+export function isBusy(status: string | null | undefined): boolean {
+  return status === 'QUEUED' || status === 'TRANSCRIBING' || status === 'VERIFYING';
+}
+
 /**
  * Event types for session timeline entries.
  */

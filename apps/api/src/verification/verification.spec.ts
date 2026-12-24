@@ -1,6 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  ProcessingStatus,
   SessionStatus,
   VerificationVerdict,
   TimelineEventType,
@@ -9,7 +15,8 @@ import {
 import { SessionService } from '../session/session.service';
 import { TranscriptService } from '../transcript/transcript.service';
 import { AiGatewayService } from '../ai-gateway/ai-gateway.service';
-import { DevUserGuard } from '../user/dev-user.guard';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ClaimService } from '../claim/claim.service';
 import { JobQueueService } from '../queue/job-queue.service';
 
 import { VerificationRepository } from './verification.repository';
@@ -135,6 +142,15 @@ describe('VerificationModule', () => {
           },
         },
         {
+          provide: ClaimService,
+          useValue: {
+            getClaimById: jest.fn().mockImplementation((_id, userId) => {
+              if (userId === mockUser.id) return Promise.resolve({});
+              return Promise.reject(new ForbiddenException());
+            }),
+          },
+        },
+        {
           provide: JobQueueService,
           useValue: {
             enqueueVerification: jest.fn().mockResolvedValue(undefined),
@@ -142,7 +158,7 @@ describe('VerificationModule', () => {
         },
       ],
     })
-      .overrideGuard(DevUserGuard)
+      .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })
       .compile();
 
@@ -246,7 +262,10 @@ describe('VerificationModule', () => {
   });
 
   it('should retrieve claim verification details by claim ID', async () => {
-    const result = (await controller.getClaimVerification('clm_1')) as {
+    const result = (await controller.getClaimVerification(
+      'clm_1',
+      mockUser,
+    )) as {
       success: boolean;
       data: { id: string; verdict: string };
     };
@@ -257,7 +276,63 @@ describe('VerificationModule', () => {
 
   it('should throw NotFoundException if verification for claim is not found', async () => {
     await expect(
-      controller.getClaimVerification('clm_invalid'),
+      controller.getClaimVerification('clm_invalid', mockUser),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it("should not reveal another user's claim verification", async () => {
+    await expect(
+      controller.getClaimVerification('clm_1', { id: 'usr_other' }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('should not queue a session that is missing or already processing', async () => {
+    const enqueue = jest.spyOn(jobQueueService, 'enqueueVerification');
+    await expect(
+      controller.verifySession('ses_unknown', mockUser),
+    ).rejects.toThrow(NotFoundException);
+
+    jest.spyOn(sessionService, 'getSession').mockResolvedValueOnce({
+      ...mockSession,
+      processingStatus: ProcessingStatus.VERIFYING,
+    } as unknown as Awaited<ReturnType<SessionService['getSession']>>);
+    await expect(controller.verifySession('ses_123', mockUser)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  describe('checkClaims', () => {
+    const claims = ['a', 'b', 'c', 'd', 'e'].map((text, i) => ({
+      text,
+      position: i + 1,
+    }));
+    const ok = {
+      verdict: VerificationVerdict.TRUE,
+      confidence: 90,
+      explanation: 'ok',
+      evidence: [],
+    };
+
+    it('keeps claim order and marks a single failed claim as unchecked', async () => {
+      jest
+        .spyOn(aiGatewayService, 'verifyClaim')
+        .mockImplementation((text) =>
+          text === 'b'
+            ? Promise.reject(new Error('quota'))
+            : Promise.resolve(ok),
+        );
+      const results = await service.checkClaims(claims);
+      expect(results.map((r) => r.text)).toEqual(['a', 'b', 'c', 'd', 'e']);
+      expect(results[1]?.verification).toBeNull();
+      expect(results[2]?.verification).toEqual(ok);
+    });
+
+    it('fails the run when every claim fails', async () => {
+      jest
+        .spyOn(aiGatewayService, 'verifyClaim')
+        .mockRejectedValue(new Error('invalid key'));
+      await expect(service.checkClaims(claims)).rejects.toThrow('invalid key');
+    });
   });
 });

@@ -59,4 +59,29 @@ export class TranscriptRepository {
   async delete(sessionId: string): Promise<void> {
     await prisma.transcript.delete({ where: { sessionId } });
   }
+
+  /**
+   * Append text in the database itself, so overlapping calls cannot
+   * overwrite each other's words.
+   */
+  async append(
+    sessionId: string,
+    text: string,
+    wordCount: number,
+  ): Promise<Transcript> {
+    return prisma.$transaction(async (tx) => {
+      await tx.transcript.createMany({
+        data: { sessionId, content: '' },
+        skipDuplicates: true,
+      });
+      await tx.$executeRaw`
+        UPDATE "transcript"
+        SET "content" = CASE WHEN "content" = '' THEN ${text}
+                             ELSE "content" || E'\\n' || ${text} END,
+            "word_count" = "word_count" + ${wordCount},
+            "updated_at" = NOW()
+        WHERE "session_id" = ${sessionId}`;
+      return tx.transcript.findUniqueOrThrow({ where: { sessionId } });
+    });
+  }
 }

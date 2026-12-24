@@ -6,6 +6,8 @@ pnpm --filter @evident/database exec prisma migrate deploy --schema prisma/schem
 
 echo "[migrate] Ensuring storage bucket exists…"
 if [ -n "${STORAGE_S3_ENDPOINT:-}" ] && [ -n "${STORAGE_S3_BUCKET:-}" ]; then
+  # The S3 client is a dependency of the API package, so resolve it from there
+  cd apps/api
   node -e '
     const { S3Client, CreateBucketCommand, HeadBucketCommand } = require("@aws-sdk/client-s3");
     const client = new S3Client({

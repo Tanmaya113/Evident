@@ -2,50 +2,27 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   ClaimWithVerificationDto,
   EvidenceDto,
+  SessionReportDto,
+  ShareInfoDto,
+  VerdictCounts,
   VerificationDto,
   VerificationVerdict,
 } from '@evident/shared';
 
 import { SessionService } from '../session/session.service';
+import { isDemoExplanation } from '../ai-gateway/providers/mock.provider';
 import { ClaimRepository } from '../claim/claim.repository';
 
 import { SessionShareRepository } from './session-share.repository';
 
-// ─── Report DTOs ───────────────────────────────────────────────────────────────
-
-/** Verdict tally keyed by VerificationVerdict. */
-export type VerdictCounts = Record<VerificationVerdict, number>;
-
-export interface SessionReportDto {
-  session: {
-    id: string;
-    title: string;
-    description: string | null;
-    sessionType: string;
-    status: string;
-    createdAt: string;
-    completedAt: string | null;
-  };
-  generatedAt: string;
-  summary: {
-    totalClaims: number;
-    verifiedClaims: number;
-    verdictCounts: VerdictCounts;
-    averageConfidence: number | null;
-    overallVerdict: VerificationVerdict | null;
-  };
-  claims: ClaimWithVerificationDto[];
+/** Read per call: .env is only loaded after this module has been imported. */
+function webOrigin(): string {
+  const origin =
+    process.env['WEB_APP_URL'] ||
+    process.env['CORS_ORIGIN'] ||
+    'http://localhost:3000';
+  return origin.replace(/\/+$/, '');
 }
-
-export interface ShareInfoDto {
-  shareId: string;
-  url: string;
-  visibility: 'OWNER' | 'ANYONE';
-  createdAt: string;
-}
-
-const PUBLIC_WEB_ORIGIN =
-  process.env['NEXT_PUBLIC_APP_URL'] ?? 'http://localhost:3000';
 
 /**
  * ReportService
@@ -195,7 +172,12 @@ export class ReportService {
         : null,
     }));
 
-    const verified = mappedClaims.filter((c) => c.verification !== null);
+    // Undecided claims carry no confidence in either direction
+    const verified = mappedClaims.filter(
+      (c) =>
+        c.verification &&
+        c.verification.verdict !== VerificationVerdict.NOT_ENOUGH_EVIDENCE,
+    );
     const verdictCounts = this.tallyVerdicts(mappedClaims);
     const confidences = verified
       .map((c) => c.verification?.confidence ?? null)
@@ -212,6 +194,14 @@ export class ReportService {
         completedAt: session.completedAt?.toISOString() ?? null,
       },
       generatedAt: new Date().toISOString(),
+      checkedAt:
+        claims
+          .map((c) => c.createdAt.toISOString())
+          .sort()
+          .at(-1) ?? null,
+      demo: mappedClaims.some((c) =>
+        isDemoExplanation(c.verification?.explanation ?? ''),
+      ),
       summary: {
         totalClaims: mappedClaims.length,
         verifiedClaims: verified.length,
@@ -222,10 +212,7 @@ export class ReportService {
                 confidences.reduce((sum, v) => sum + v, 0) / confidences.length,
               )
             : null,
-        overallVerdict: this.deriveOverallVerdict(
-          verdictCounts,
-          verified.length,
-        ),
+        overallVerdict: this.deriveOverallVerdict(verdictCounts),
       },
       claims: mappedClaims,
     };
@@ -282,31 +269,33 @@ export class ReportService {
   }
 
   /**
-   * Single "headline" verdict for the report:
-   * mostly-true when the weighted majority leans TRUE/MOSTLY_TRUE, etc.
+   * Single "headline" verdict: how accurate the decided claims are on average.
+   * TRUE and FALSE are reserved for reports without any exception, and without
+   * a verdict on at least half of the claims there is no headline to give.
    */
   private deriveOverallVerdict(
     counts: VerdictCounts,
-    verifiedTotal: number,
   ): VerificationVerdict | null {
-    if (verifiedTotal === 0) return null;
+    const accuracy: [VerificationVerdict, number][] = [
+      [VerificationVerdict.TRUE, 1],
+      [VerificationVerdict.MOSTLY_TRUE, 0.75],
+      [VerificationVerdict.PARTLY_TRUE, 0.5],
+      [VerificationVerdict.MISLEADING, 0.25],
+      [VerificationVerdict.FALSE, 0],
+    ];
+    const undecided = counts[VerificationVerdict.NOT_ENOUGH_EVIDENCE];
+    const decided = accuracy.reduce((sum, [v]) => sum + counts[v], 0);
+    if (decided + undecided === 0) return null;
+    if (decided < undecided) return VerificationVerdict.NOT_ENOUGH_EVIDENCE;
 
-    const TRUE_FAMILY =
-      counts[VerificationVerdict.TRUE] +
-      counts[VerificationVerdict.MOSTLY_TRUE];
-    const FALSE_FAMILY =
-      counts[VerificationVerdict.FALSE] +
-      counts[VerificationVerdict.MISLEADING];
-    const PARTLY = counts[VerificationVerdict.PARTLY_TRUE];
-    const UNKNOWN = counts[VerificationVerdict.NOT_ENOUGH_EVIDENCE];
+    const only = accuracy.find(([v]) => counts[v] === decided);
+    if (only) return only[0];
 
-    const max = Math.max(TRUE_FAMILY, FALSE_FAMILY, PARTLY, UNKNOWN);
-    if (max === 0) return null;
-
-    if (TRUE_FAMILY === max) return VerificationVerdict.MOSTLY_TRUE;
-    if (FALSE_FAMILY === max) return VerificationVerdict.FALSE;
-    if (PARTLY === max) return VerificationVerdict.PARTLY_TRUE;
-    return VerificationVerdict.NOT_ENOUGH_EVIDENCE;
+    const score =
+      accuracy.reduce((sum, [v, a]) => sum + a * counts[v], 0) / decided;
+    if (score >= 0.65) return VerificationVerdict.MOSTLY_TRUE;
+    if (score >= 0.35) return VerificationVerdict.PARTLY_TRUE;
+    return VerificationVerdict.MISLEADING;
   }
 
   private toShareInfo(
@@ -317,7 +306,7 @@ export class ReportService {
   ): ShareInfoDto {
     return {
       shareId,
-      url: `${PUBLIC_WEB_ORIGIN}/reports/${token}`,
+      url: `${webOrigin()}/reports/${token}`,
       visibility,
       createdAt: createdAt.toISOString(),
     };

@@ -1,26 +1,130 @@
 @import 'tailwindcss';
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/*
+ * The look comes from marking up a transcript: ballpoint blue on paper, and
+ * claims struck with a marker in the colour of their verdict.
+ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-schibsted), system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+
+  --color-page: var(--page);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-pen: var(--pen);
+  --color-pen-solid: var(--pen-solid);
+  --color-pen-hover: var(--pen-hover);
+  --color-pen-tint: var(--pen-tint);
+  --color-danger: var(--danger);
+
+  /* Marker colours, always behind ink-coloured text */
+  --color-mark-true: var(--mark-true);
+  --color-mark-mostly: var(--mark-mostly);
+  --color-mark-partly: var(--mark-partly);
+  --color-mark-misleading: var(--mark-misleading);
+  --color-mark-false: var(--mark-false);
+  --color-mark-open: var(--mark-open);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
+  --page: #ffffff;
+  --field: #f0f3fa;
+  --line: #d9dfec;
+  --edge: #858fab;
+  --ink: #131a33;
+  --muted: #525c7a;
+  --pen: #2340d9;
+  --pen-solid: #2340d9;
+  --pen-hover: #1a30a8;
+  --pen-tint: #e6ebff;
+  --danger: #b3202f;
+  --mark-true: #aeeec5;
+  --mark-mostly: #b0ece6;
+  --mark-partly: #ffe487;
+  --mark-misleading: #ffcb99;
+  --mark-false: #ffbdbf;
+  --mark-open: #d8deec;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #10162a;
+  --field: #1a2240;
+  --line: #2d3759;
+  --edge: #6b779c;
+  --ink: #eef1fb;
+  --muted: #a9b3d0;
+  --pen: #9fb0ff;
+  --pen-solid: #4560ee;
+  --pen-hover: #5872f5;
+  --pen-tint: #27336a;
+  --danger: #ff9ca3;
+  --mark-true: #1b6140;
+  --mark-mostly: #13605f;
+  --mark-partly: #6d5408;
+  --mark-misleading: #80450f;
+  --mark-false: #862836;
+  --mark-open: #3d4768;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--page);
+  color: var(--ink);
+}
+
+::selection {
+  background: var(--pen-solid);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--pen);
+  outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 0.2em;
+}
+
+summary::marker {
+  color: var(--muted);
+}
+
+/* A claim struck with a marker; --mark is set by the verdict. */
+.mark {
+  border-radius: 3px;
+  padding: 0.12em 0.15em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 100% 100%;
+  animation: strike 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.mark[role='button'] {
+  cursor: pointer;
+}
+
+.mark[role='button']:hover,
+.mark[aria-pressed='true'] {
+  text-decoration: underline 2px;
+  text-underline-offset: 0.25em;
+}
+
+@keyframes strike {
+  from {
+    background-size: 0 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
